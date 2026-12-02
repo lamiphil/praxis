@@ -677,3 +677,73 @@ WHERE m.key = 'note-journee' AND v.day_date = '2026-11-14'`).Scan(&rows); err !=
 		t.Fatal("expected editing the system row to fail")
 	}
 }
+
+func TestMeasurementsSplitByKind(t *testing.T) {
+	store := testStore(t)
+	// Seed measurements already inserted Sommeil (numeric) and Cafés (numeric)
+	// plus the system scale row note-journee.
+	if err := store.SaveMeasurement(Measurement{Name: "Productivité", Kind: KindScale, ScaleValues: []float64{1, 2, 3, 5, 8, 13}}); err != nil {
+		t.Fatal(err)
+	}
+	numerics, err := store.NumericMeasurements()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(numerics) != 2 {
+		t.Fatalf("NumericMeasurements = %d, want 2 (sommeil + cafés): %+v", len(numerics), numerics)
+	}
+	for _, m := range numerics {
+		if m.Kind != KindNumeric {
+			t.Fatalf("NumericMeasurements leaked kind %q: %+v", m.Kind, m)
+		}
+	}
+	scales, err := store.Scales()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(scales) != 1 || scales[0].Key != "productivite" {
+		t.Fatalf("Scales = %+v, want only Productivité", scales)
+	}
+	// The system row stays hidden from both lists.
+	if all, _ := store.Measurements(); len(all) != len(numerics)+len(scales) {
+		t.Fatalf("split and full lists disagree: full=%d numerics=%d scales=%d", len(all), len(numerics), len(scales))
+	}
+}
+
+func TestExpandScaleRange(t *testing.T) {
+	cases := []struct {
+		name         string
+		min, step, max float64
+		want         []float64
+		wantErr      bool
+	}{
+		{"ten integers", 1, 1, 10, []float64{1, 2, 3, 4, 5, 6, 7, 8, 9, 10}, false},
+		{"fractional step", 0, 0.5, 2, []float64{0, 0.5, 1, 1.5, 2}, false},
+		{"uneven step", 0, 0.3, 1, nil, true},
+		{"zero step", 0, 0, 10, nil, true},
+		{"empty range", 5, 1, 5, nil, true},
+		{"too many points", 0, 1, 100, nil, true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := expandScaleRange(tc.min, tc.step, tc.max)
+			if tc.wantErr {
+				if err == nil {
+					t.Fatalf("expected error, got %v", got)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(got) != len(tc.want) {
+				t.Fatalf("len = %d, want %d: %v", len(got), len(tc.want), got)
+			}
+			for i, v := range tc.want {
+				if got[i] != v {
+					t.Fatalf("got[%d] = %v, want %v", i, got[i], v)
+				}
+			}
+		})
+	}
+}

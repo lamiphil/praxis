@@ -1,5 +1,20 @@
 # Praxis - Log
 
+## 2026-12-02 - Mesures / Échelles séparées (v0.7.0)
+
+**2026-12-02 | 10:15**
+
+Séparation du menu `Mesures` en deux pages distinctes : `Mesures` pour les valeurs continues (sommeil, cafés, poids, …) et `Échelles` pour les valeurs choisies dans une liste fixe (ex. productivité sur Fibonacci 1, 2, 3, 5, 8, 13).
+
+- Même table `measurements` en base, filtrée par `kind` dans chaque page. Aucune migration de données; les anciennes mesures restent à leur place, la ligne système `note-journee` reste cachée.
+- Formulaire `Mesures`: Nom · Unité · Précision · Objectif min/max · Aide, plus un `<details>Options avancées</details>` pour les bornes dures `Min`/`Max`. Laissées vides, elles retombent sur les sentinelles 0 / 1 000 000; lorsqu'elles sont modifiées, le bloc avancé s'ouvre automatiquement en édition.
+- Formulaire `Échelles`: Nom · Valeurs (liste explicite, ex. `1, 2, 3, 5, 8, 13`) · Aide · Objectif min/max. Un bloc replié `Générer la liste à partir d'une plage` permet de saisir `Min`/`Pas`/`Max` à la place; le serveur expanse la plage en liste explicite au moment d'enregistrer et refuse les listes hors `[2, 20]` ou les pas qui ne divisent pas la plage.
+- Routes additionnelles `/scales`, `POST /scales`, `POST /scales/delete`, `POST /scales/reorder`. `POST /measurements` ne reçoit plus le champ `kind` (il vaut toujours `numeric`). Les anciennes URLs `/measurements` restent pour les Mesures.
+- Le menu `Réglages` liste les deux entrées. La barre d'onglets conserve `Réglages` actif pour les sous-pages `Mesures`, `Échelles`, `Habitudes`.
+- JS supprimé: `static/measurements.js` n'est plus nécessaire (plus de bascule `kind`). La section avancée est gérée par `<details>` natif.
+- Tests: ajout de `TestMeasurementsSplitByKind` (filtrage par kind + exclusion de la ligne système) et `TestExpandScaleRange` (shorthand, pas, bornes). `go vet` et `go test ./...` passent.
+- Vérif navigateur (Playwright iPhone 13): page `Réglages` liste Mesures + Échelles, création d'une Mesure sans Min/Max avec sentinelles cachées, création d'une Échelle via liste explicite et via plage (`1, 1, 5 → 1, 2, 3, 4, 5`), rendu Journée des deux échelles en rangée de radios.
+
 ## 2026-12-02 - Mesures d'échelle (v0.6.0)
 
 **2026-12-02 | 09:05**

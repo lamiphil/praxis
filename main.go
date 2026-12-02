@@ -63,39 +63,33 @@ type dayPage struct {
 
 // measurementView carries preformatted strings so templates need no helpers.
 type measurementView struct {
-	ID           int64
-	Key          string
-	Name         string
-	Unit         string
-	Hint         string
-	Kind         string
-	Scale        []scaleOption
-	ScaleList    string
-	IsScale      bool
-	Step         string
-	Min          string
-	Max          string
-	TargetMin    string
-	TargetMax    string
-	TargetLabel  string
-	Value        string
-	State        string
-	Integer      bool
-	Archived     bool
-	ValueCount   int
-	Steps        []stepOption
-	Kinds        []kindOption
+	ID            int64
+	Key           string
+	Name          string
+	Unit          string
+	Hint          string
+	Kind          string
+	Scale         []scaleOption
+	ScaleList     string
+	IsScale       bool
+	Step          string
+	Min           string
+	Max           string
+	TargetMin     string
+	TargetMax     string
+	TargetLabel   string
+	Value         string
+	State         string
+	Integer       bool
+	Archived      bool
+	ValueCount    int
+	Steps         []stepOption
+	HasCustomMin  bool
+	HasCustomMax  bool
 }
 
 // scaleOption is one tap target on the Journée scale measurement input.
 type scaleOption struct {
-	Value    string
-	Label    string
-	Selected bool
-}
-
-// kindOption drives the kind selector on the Mesures form.
-type kindOption struct {
 	Value    string
 	Label    string
 	Selected bool
@@ -110,6 +104,11 @@ type stepOption struct {
 type measurementsPage struct {
 	Measurements []measurementView
 	New          measurementView
+}
+
+type scalesPage struct {
+	Scales []measurementView
+	New    measurementView
 }
 
 type calendarCell struct {
@@ -326,6 +325,10 @@ func (a *App) routes() (*http.ServeMux, error) {
 	mux.HandleFunc("POST /measurements", a.auth(a.saveMeasurement))
 	mux.HandleFunc("POST /measurements/delete", a.auth(a.deleteMeasurement))
 	mux.HandleFunc("POST /measurements/reorder", a.auth(a.reorderMeasurements))
+	mux.HandleFunc("GET /scales", a.auth(a.scales))
+	mux.HandleFunc("POST /scales", a.auth(a.saveScale))
+	mux.HandleFunc("POST /scales/delete", a.auth(a.deleteScale))
+	mux.HandleFunc("POST /scales/reorder", a.auth(a.reorderScales))
 	mux.HandleFunc("GET /export.csv", a.auth(a.exportCSV))
 	mux.HandleFunc("GET /measurements.csv", a.auth(a.exportMeasurementsCSV))
 	return mux, nil
@@ -767,7 +770,7 @@ func (a *App) reorderHabits(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *App) measurements(w http.ResponseWriter, _ *http.Request) {
-	measurements, err := a.store.Measurements()
+	measurements, err := a.store.NumericMeasurements()
 	if err != nil {
 		a.serverError(w, err)
 		return
@@ -778,10 +781,28 @@ func (a *App) measurements(w http.ResponseWriter, _ *http.Request) {
 	}
 	a.render(w, "measurements.html", measurementsPage{
 		Measurements: views,
-		New:          newMeasurementView(Measurement{Kind: KindNumeric, Step: 1, Min: 0, Max: 10}, nil),
+		New:          newMeasurementView(Measurement{Kind: KindNumeric, Step: 1, Min: defaultNumericMin, Max: defaultNumericMax}, nil),
 	})
 }
 
+func (a *App) scales(w http.ResponseWriter, _ *http.Request) {
+	scales, err := a.store.Scales()
+	if err != nil {
+		a.serverError(w, err)
+		return
+	}
+	views := make([]measurementView, 0, len(scales))
+	for _, m := range scales {
+		views = append(views, newMeasurementView(m, nil))
+	}
+	a.render(w, "scales.html", scalesPage{
+		Scales: views,
+		New:    newMeasurementView(Measurement{Kind: KindScale, Step: 1}, nil),
+	})
+}
+
+// saveMeasurement handles the numeric Mesures form. Min/Max are optional
+// (default to 0 / 1 000 000); Step, Name are required.
 func (a *App) saveMeasurement(w http.ResponseWriter, r *http.Request) {
 	if err := r.ParseForm(); err != nil {
 		http.Error(w, "requête invalide", http.StatusBadRequest)
@@ -792,70 +813,123 @@ func (a *App) saveMeasurement(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "identifiant invalide", http.StatusBadRequest)
 		return
 	}
-	kind := r.FormValue("kind")
-	if kind == "" {
-		kind = KindNumeric
-	}
-	if kind != KindNumeric && kind != KindScale {
-		http.Error(w, "type de mesure invalide", http.StatusBadRequest)
-		return
-	}
 	m := Measurement{
 		ID:       id,
 		Name:     r.FormValue("name"),
 		Unit:     r.FormValue("unit"),
 		Hint:     r.FormValue("hint"),
-		Kind:     kind,
+		Kind:     KindNumeric,
 		Archived: r.FormValue("archived") == "on",
 	}
-	if kind == KindScale {
-		values, err := parseScaleList(r.FormValue("scale_values"))
+	step, err := parseDecimal(r.FormValue("step"))
+	if err != nil || step == nil {
+		http.Error(w, "précision invalide", http.StatusBadRequest)
+		return
+	}
+	m.Step = *step
+	minVal, err := parseDecimal(r.FormValue("min"))
+	if err != nil {
+		http.Error(w, "minimum invalide", http.StatusBadRequest)
+		return
+	}
+	maxVal, err := parseDecimal(r.FormValue("max"))
+	if err != nil {
+		http.Error(w, "maximum invalide", http.StatusBadRequest)
+		return
+	}
+	if minVal != nil {
+		m.Min = *minVal
+	} else {
+		m.Min = defaultNumericMin
+	}
+	if maxVal != nil {
+		m.Max = *maxVal
+	} else {
+		m.Max = defaultNumericMax
+	}
+	for _, field := range []struct {
+		name     string
+		optional **float64
+	}{{"target_min", &m.TargetMin}, {"target_max", &m.TargetMax}} {
+		value, err := parseDecimal(r.FormValue(field.name))
 		if err != nil {
-			http.Error(w, err.Error(), http.StatusBadRequest)
+			http.Error(w, "nombre invalide: "+field.name, http.StatusBadRequest)
 			return
 		}
-		m.ScaleValues = values
-		for _, field := range []struct {
-			name     string
-			optional **float64
-		}{{"target_min", &m.TargetMin}, {"target_max", &m.TargetMax}} {
-			value, err := parseDecimal(r.FormValue(field.name))
-			if err != nil {
-				http.Error(w, "nombre invalide: "+field.name, http.StatusBadRequest)
-				return
-			}
-			*field.optional = value
-		}
-	} else {
-		fields := []struct {
-			name     string
-			target   *float64
-			optional **float64
-		}{
-			{"step", &m.Step, nil},
-			{"min", &m.Min, nil},
-			{"max", &m.Max, nil},
-			{"target_min", nil, &m.TargetMin},
-			{"target_max", nil, &m.TargetMax},
-		}
-		for _, field := range fields {
-			value, err := parseDecimal(r.FormValue(field.name))
-			if err != nil || (value == nil && field.target != nil) {
-				http.Error(w, "nombre invalide: "+field.name, http.StatusBadRequest)
-				return
-			}
-			if field.target != nil {
-				*field.target = *value
-			} else {
-				*field.optional = value
-			}
-		}
+		*field.optional = value
 	}
 	if err := a.store.SaveMeasurement(m); err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
 	http.Redirect(w, r, "/measurements", http.StatusSeeOther)
+}
+
+// saveScale handles the Échelles form. Values can be entered as an explicit
+// list (scale_values) or as a Min/Pas/Max shorthand that the server expands to
+// the explicit list before saving.
+func (a *App) saveScale(w http.ResponseWriter, r *http.Request) {
+	if err := r.ParseForm(); err != nil {
+		http.Error(w, "requête invalide", http.StatusBadRequest)
+		return
+	}
+	id, err := optionalInt64(r.FormValue("id"))
+	if err != nil {
+		http.Error(w, "identifiant invalide", http.StatusBadRequest)
+		return
+	}
+	m := Measurement{
+		ID:       id,
+		Name:     r.FormValue("name"),
+		Hint:     r.FormValue("hint"),
+		Kind:     KindScale,
+		Archived: r.FormValue("archived") == "on",
+	}
+	values, err := parseScaleList(r.FormValue("scale_values"))
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	if len(values) == 0 {
+		rangeMin, err := parseDecimal(r.FormValue("range_min"))
+		if err != nil || rangeMin == nil {
+			http.Error(w, "minimum invalide", http.StatusBadRequest)
+			return
+		}
+		rangeStep, err := parseDecimal(r.FormValue("range_step"))
+		if err != nil || rangeStep == nil {
+			http.Error(w, "pas invalide", http.StatusBadRequest)
+			return
+		}
+		rangeMax, err := parseDecimal(r.FormValue("range_max"))
+		if err != nil || rangeMax == nil {
+			http.Error(w, "maximum invalide", http.StatusBadRequest)
+			return
+		}
+		expanded, err := expandScaleRange(*rangeMin, *rangeStep, *rangeMax)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		values = expanded
+	}
+	m.ScaleValues = values
+	for _, field := range []struct {
+		name     string
+		optional **float64
+	}{{"target_min", &m.TargetMin}, {"target_max", &m.TargetMax}} {
+		value, err := parseDecimal(r.FormValue(field.name))
+		if err != nil {
+			http.Error(w, "nombre invalide: "+field.name, http.StatusBadRequest)
+			return
+		}
+		*field.optional = value
+	}
+	if err := a.store.SaveMeasurement(m); err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	http.Redirect(w, r, "/scales", http.StatusSeeOther)
 }
 
 func (a *App) deleteMeasurement(w http.ResponseWriter, r *http.Request) {
@@ -875,6 +949,23 @@ func (a *App) deleteMeasurement(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, "/measurements", http.StatusSeeOther)
 }
 
+func (a *App) deleteScale(w http.ResponseWriter, r *http.Request) {
+	if err := r.ParseForm(); err != nil {
+		http.Error(w, "requête invalide", http.StatusBadRequest)
+		return
+	}
+	id, err := strconv.ParseInt(r.FormValue("id"), 10, 64)
+	if err != nil {
+		http.Error(w, "identifiant invalide", http.StatusBadRequest)
+		return
+	}
+	if err := a.store.DeleteMeasurement(id); err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	http.Redirect(w, r, "/scales", http.StatusSeeOther)
+}
+
 func (a *App) reorderMeasurements(w http.ResponseWriter, r *http.Request) {
 	ids, ok := parseOrder(w, r)
 	if !ok {
@@ -885,6 +976,18 @@ func (a *App) reorderMeasurements(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	http.Redirect(w, r, "/measurements", http.StatusSeeOther)
+}
+
+func (a *App) reorderScales(w http.ResponseWriter, r *http.Request) {
+	ids, ok := parseOrder(w, r)
+	if !ok {
+		return
+	}
+	if err := a.store.ReorderMeasurements(ids); err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	http.Redirect(w, r, "/scales", http.StatusSeeOther)
 }
 
 func parseOrder(w http.ResponseWriter, r *http.Request) ([]int64, bool) {
@@ -1167,25 +1270,41 @@ func targetLabel(m Measurement) string {
 
 var stepLabels = map[float64]string{1: "Entier", 0.5: "0,5", 0.25: "0,25", 0.1: "0,1", 0.01: "0,01"}
 
+// defaultNumericMin and defaultNumericMax are the sentinel bounds used when
+// the user leaves "Options avancées" blank on the Mesures form. The columns
+// are NOT NULL in SQLite, so we store these sentinels and hide them again in
+// the UI as long as the user did not change them.
+const (
+	defaultNumericMin = 0.0
+	defaultNumericMax = 1_000_000.0
+)
+
 func newMeasurementView(m Measurement, value *float64) measurementView {
 	kind := m.Kind
 	if kind == "" {
 		kind = KindNumeric
 	}
+	hasCustomMin := kind == KindNumeric && m.Min != defaultNumericMin
+	hasCustomMax := kind == KindNumeric && m.Max != defaultNumericMax
+	min := ""
+	if hasCustomMin {
+		min = formatNumber(m.Min)
+	}
+	max := ""
+	if hasCustomMax {
+		max = formatNumber(m.Max)
+	}
 	view := measurementView{
 		ID: m.ID, Key: m.Key, Name: m.Name, Unit: m.Unit, Hint: m.Hint,
 		Kind: kind, IsScale: kind == KindScale, ScaleList: formatScaleList(m.ScaleValues),
-		Step: formatNumber(m.Step), Min: formatNumber(m.Min), Max: formatNumber(m.Max),
+		Step: formatNumber(m.Step), Min: min, Max: max,
 		TargetMin: formatOptionalNumber(m.TargetMin), TargetMax: formatOptionalNumber(m.TargetMax),
 		TargetLabel: targetLabel(m), Value: formatOptionalNumber(value), State: m.TargetState(value),
 		Integer: m.Integer(), Archived: m.Archived, ValueCount: m.ValueCount,
+		HasCustomMin: hasCustomMin, HasCustomMax: hasCustomMax,
 	}
 	for _, step := range allowedSteps {
 		view.Steps = append(view.Steps, stepOption{Value: formatNumber(step), Label: stepLabels[step], Selected: step == m.Step})
-	}
-	view.Kinds = []kindOption{
-		{Value: KindNumeric, Label: "Numérique", Selected: kind == KindNumeric},
-		{Value: KindScale, Label: "Échelle", Selected: kind == KindScale},
 	}
 	if kind == KindScale {
 		for _, v := range m.ScaleValues {

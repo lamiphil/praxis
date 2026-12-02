@@ -34,7 +34,7 @@
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m22 7-8.5 8.5-5-5L2 17"/><path d="M16 7h6v6"/></svg>
         <span>Tendances</span>
       </a>
-      <a{{if eq . "settings"}} aria-current="page"{{else if or (eq . "habits") (eq . "measurements")}} aria-current="true"{{end}} href="/settings">
+      <a{{if eq . "settings"}} aria-current="page"{{else if or (eq . "habits") (eq . "measurements") (eq . "scales")}} aria-current="true"{{end}} href="/settings">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 4h-7M10 4H3M21 12h-9M8 12H3M21 20h-5M12 20H3M14 2v4M8 10v4M16 18v4"/></svg>
         <span>Réglages</span>
       </a>

@@ -283,10 +283,32 @@ func systemKeyPlaceholders() (string, []any) {
 // Measurements returns every user-editable definition, archived ones included,
 // in display order. System rows (the day rating mirror) are hidden.
 func (s *Store) Measurements() ([]Measurement, error) {
+	return s.measurementsFiltered("")
+}
+
+// NumericMeasurements returns user-editable numeric definitions in display
+// order. Scale rows and system rows are excluded.
+func (s *Store) NumericMeasurements() ([]Measurement, error) {
+	return s.measurementsFiltered(KindNumeric)
+}
+
+// Scales returns user-editable scale definitions in display order. Numeric
+// rows and system rows are excluded.
+func (s *Store) Scales() ([]Measurement, error) {
+	return s.measurementsFiltered(KindScale)
+}
+
+func (s *Store) measurementsFiltered(kind string) ([]Measurement, error) {
 	placeholders, args := systemKeyPlaceholders()
-	rows, err := s.db.Query(`SELECT `+measurementColumns+`,
+	query := `SELECT ` + measurementColumns + `,
        (SELECT COUNT(*) FROM measurement_values v WHERE v.measurement_id = m.id)
-FROM measurements m WHERE m.key NOT IN (`+placeholders+`) ORDER BY m.position, m.id`, args...)
+FROM measurements m WHERE m.key NOT IN (` + placeholders + `)`
+	if kind != "" {
+		query += ` AND m.kind = ?`
+		args = append(args, kind)
+	}
+	query += ` ORDER BY m.position, m.id`
+	rows, err := s.db.Query(query, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -855,6 +877,38 @@ func formatScaleList(values []float64) string {
 		parts[i] = formatNumber(v)
 	}
 	return strings.Join(parts, ", ")
+}
+
+// expandScaleRange builds an explicit scale list from a min/step/max range.
+// The range is inclusive; the last emitted value must equal max (small epsilon
+// tolerance), otherwise the step does not divide the range cleanly.
+func expandScaleRange(minValue, step, maxValue float64) ([]float64, error) {
+	switch {
+	case !finite(minValue) || !finite(step) || !finite(maxValue):
+		return nil, errors.New("les bornes et le pas doivent être des nombres finis")
+	case step <= 0:
+		return nil, errors.New("le pas doit être supérieur à zéro")
+	case minValue >= maxValue:
+		return nil, errors.New("le minimum doit être inférieur au maximum")
+	}
+	span := maxValue - minValue
+	steps := span / step
+	rounded := math.Round(steps)
+	if math.Abs(steps-rounded) > 1e-6 {
+		return nil, errors.New("le pas ne divise pas la plage de manière égale")
+	}
+	count := int(rounded) + 1
+	if count < minScalePoints {
+		return nil, fmt.Errorf("au moins %d valeurs requises", minScalePoints)
+	}
+	if count > maxScalePoints {
+		return nil, fmt.Errorf("au plus %d valeurs autorisées", maxScalePoints)
+	}
+	values := make([]float64, count)
+	for i := 0; i < count; i++ {
+		values[i] = math.Round((minValue+float64(i)*step)*1e6) / 1e6
+	}
+	return values, nil
 }
 
 // TargetState returns "missing", "goal", "outside", or "recorded" when no target is set.
