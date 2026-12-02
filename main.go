@@ -63,23 +63,42 @@ type dayPage struct {
 
 // measurementView carries preformatted strings so templates need no helpers.
 type measurementView struct {
-	ID          int64
-	Key         string
-	Name        string
-	Unit        string
-	Hint        string
-	Step        string
-	Min         string
-	Max         string
-	TargetMin   string
-	TargetMax   string
-	TargetLabel string
-	Value       string
-	State       string
-	Integer     bool
-	Archived    bool
-	ValueCount  int
-	Steps       []stepOption
+	ID           int64
+	Key          string
+	Name         string
+	Unit         string
+	Hint         string
+	Kind         string
+	Scale        []scaleOption
+	ScaleList    string
+	IsScale      bool
+	Step         string
+	Min          string
+	Max          string
+	TargetMin    string
+	TargetMax    string
+	TargetLabel  string
+	Value        string
+	State        string
+	Integer      bool
+	Archived     bool
+	ValueCount   int
+	Steps        []stepOption
+	Kinds        []kindOption
+}
+
+// scaleOption is one tap target on the Journée scale measurement input.
+type scaleOption struct {
+	Value    string
+	Label    string
+	Selected bool
+}
+
+// kindOption drives the kind selector on the Mesures form.
+type kindOption struct {
+	Value    string
+	Label    string
+	Selected bool
 }
 
 type stepOption struct {
@@ -119,6 +138,8 @@ type trendMeasurement struct {
 	Name       string     `json:"name"`
 	Unit       string     `json:"unit"`
 	Integer    bool       `json:"integer"`
+	Kind       string     `json:"kind"`
+	Scale      []float64  `json:"scale,omitempty"`
 	Min        float64    `json:"min"`
 	Max        float64    `json:"max"`
 	TargetMin  *float64   `json:"targetMin"`
@@ -567,6 +588,7 @@ func (a *App) trends(w http.ResponseWriter, r *http.Request) {
 	for _, m := range measurements {
 		data.Measurements = append(data.Measurements, trendMeasurement{
 			Key: m.Key, Name: m.Name, Unit: m.Unit, Integer: m.Integer(),
+			Kind: m.Kind, Scale: m.ScaleValues,
 			Min: m.Min, Max: m.Max, TargetMin: m.TargetMin, TargetMax: m.TargetMax,
 			Values: make([]*float64, rangeDays), Archived: m.Archived,
 			ArchivedOn: archiveDates[m.ID],
@@ -756,7 +778,7 @@ func (a *App) measurements(w http.ResponseWriter, _ *http.Request) {
 	}
 	a.render(w, "measurements.html", measurementsPage{
 		Measurements: views,
-		New:          newMeasurementView(Measurement{Step: 1, Min: 0, Max: 10}, nil),
+		New:          newMeasurementView(Measurement{Kind: KindNumeric, Step: 1, Min: 0, Max: 10}, nil),
 	})
 }
 
@@ -770,34 +792,63 @@ func (a *App) saveMeasurement(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "identifiant invalide", http.StatusBadRequest)
 		return
 	}
+	kind := r.FormValue("kind")
+	if kind == "" {
+		kind = KindNumeric
+	}
+	if kind != KindNumeric && kind != KindScale {
+		http.Error(w, "type de mesure invalide", http.StatusBadRequest)
+		return
+	}
 	m := Measurement{
 		ID:       id,
 		Name:     r.FormValue("name"),
 		Unit:     r.FormValue("unit"),
 		Hint:     r.FormValue("hint"),
+		Kind:     kind,
 		Archived: r.FormValue("archived") == "on",
 	}
-	fields := []struct {
-		name     string
-		target   *float64
-		optional **float64
-	}{
-		{"step", &m.Step, nil},
-		{"min", &m.Min, nil},
-		{"max", &m.Max, nil},
-		{"target_min", nil, &m.TargetMin},
-		{"target_max", nil, &m.TargetMax},
-	}
-	for _, field := range fields {
-		value, err := parseDecimal(r.FormValue(field.name))
-		if err != nil || (value == nil && field.target != nil) {
-			http.Error(w, "nombre invalide: "+field.name, http.StatusBadRequest)
+	if kind == KindScale {
+		values, err := parseScaleList(r.FormValue("scale_values"))
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
 		}
-		if field.target != nil {
-			*field.target = *value
-		} else {
+		m.ScaleValues = values
+		for _, field := range []struct {
+			name     string
+			optional **float64
+		}{{"target_min", &m.TargetMin}, {"target_max", &m.TargetMax}} {
+			value, err := parseDecimal(r.FormValue(field.name))
+			if err != nil {
+				http.Error(w, "nombre invalide: "+field.name, http.StatusBadRequest)
+				return
+			}
 			*field.optional = value
+		}
+	} else {
+		fields := []struct {
+			name     string
+			target   *float64
+			optional **float64
+		}{
+			{"step", &m.Step, nil},
+			{"min", &m.Min, nil},
+			{"max", &m.Max, nil},
+			{"target_min", nil, &m.TargetMin},
+			{"target_max", nil, &m.TargetMax},
+		}
+		for _, field := range fields {
+			value, err := parseDecimal(r.FormValue(field.name))
+			if err != nil || (value == nil && field.target != nil) {
+				http.Error(w, "nombre invalide: "+field.name, http.StatusBadRequest)
+				return
+			}
+			if field.target != nil {
+				*field.target = *value
+			} else {
+				*field.optional = value
+			}
 		}
 	}
 	if err := a.store.SaveMeasurement(m); err != nil {
@@ -1117,8 +1168,13 @@ func targetLabel(m Measurement) string {
 var stepLabels = map[float64]string{1: "Entier", 0.5: "0,5", 0.25: "0,25", 0.1: "0,1", 0.01: "0,01"}
 
 func newMeasurementView(m Measurement, value *float64) measurementView {
+	kind := m.Kind
+	if kind == "" {
+		kind = KindNumeric
+	}
 	view := measurementView{
 		ID: m.ID, Key: m.Key, Name: m.Name, Unit: m.Unit, Hint: m.Hint,
+		Kind: kind, IsScale: kind == KindScale, ScaleList: formatScaleList(m.ScaleValues),
 		Step: formatNumber(m.Step), Min: formatNumber(m.Min), Max: formatNumber(m.Max),
 		TargetMin: formatOptionalNumber(m.TargetMin), TargetMax: formatOptionalNumber(m.TargetMax),
 		TargetLabel: targetLabel(m), Value: formatOptionalNumber(value), State: m.TargetState(value),
@@ -1126,6 +1182,17 @@ func newMeasurementView(m Measurement, value *float64) measurementView {
 	}
 	for _, step := range allowedSteps {
 		view.Steps = append(view.Steps, stepOption{Value: formatNumber(step), Label: stepLabels[step], Selected: step == m.Step})
+	}
+	view.Kinds = []kindOption{
+		{Value: KindNumeric, Label: "Numérique", Selected: kind == KindNumeric},
+		{Value: KindScale, Label: "Échelle", Selected: kind == KindScale},
+	}
+	if kind == KindScale {
+		for _, v := range m.ScaleValues {
+			formatted := formatNumber(v)
+			selected := value != nil && containsScaleValue([]float64{*value}, v)
+			view.Scale = append(view.Scale, scaleOption{Value: formatted, Label: formatted, Selected: selected})
+		}
 	}
 	return view
 }

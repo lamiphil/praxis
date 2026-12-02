@@ -329,6 +329,24 @@ ON CONFLICT(date) DO UPDATE SET
   updated_at = CURRENT_TIMESTAMP`, date, ratingValue); err != nil {
 		return err
 	}
+	// Mirror the day rating into the "note-journee" scale measurement so
+	// Tendances and Grafana read the rating through the generic measurement
+	// path. A nil rating removes the matching measurement_values row.
+	if rating == nil {
+		if _, err := tx.Exec(`
+DELETE FROM measurement_values WHERE day_date = ?
+  AND measurement_id IN (SELECT id FROM measurements WHERE key = 'note-journee')`, date); err != nil {
+			return err
+		}
+	} else {
+		if _, err := tx.Exec(`
+INSERT INTO measurement_values (day_date, measurement_id, value)
+SELECT ?, id, ? FROM measurements WHERE key = 'note-journee'
+ON CONFLICT(day_date, measurement_id) DO UPDATE SET value = excluded.value`,
+			date, *rating); err != nil {
+			return err
+		}
+	}
 	if err := saveDayMeasurements(tx, date, values); err != nil {
 		return err
 	}

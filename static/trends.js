@@ -26,7 +26,12 @@ function hasTarget(measurement) {
 }
 
 // Axis from the measurement minimum to a rounded top covering values and targets.
+// Scale measurements use their fixed list of allowed values as ticks.
 function axis(measurement) {
+  if (measurement.kind === 'scale' && Array.isArray(measurement.scale) && measurement.scale.length >= 2) {
+    const ticks = measurement.scale.slice().sort((a, b) => a - b);
+    return { low: ticks[0], top: ticks[ticks.length - 1], ticks };
+  }
   const values = measurement.values.filter((value) => value != null);
   const low = measurement.min;
   let high = Math.max(low + 1, ...values, measurement.targetMax ?? measurement.targetMin ?? low + 1);
@@ -83,7 +88,8 @@ function drawChart(container, measurement) {
     return inTarget(measurement, value) ? `${kind}-goal` : `${kind}-outside`;
   };
 
-  if (measurement.integer) {
+  const useBars = measurement.integer && measurement.kind !== 'scale';
+  if (useBars) {
     const barWidth = Math.max(3, Math.min(18, plotWidth / count * 0.6));
     measurement.values.forEach((value, index) => {
       if (value == null) return;
@@ -135,6 +141,7 @@ function fillTable() {
 
 const ratingChartModel = () => ({
   key: '__rating__', name: 'Note', unit: '', integer: true,
+  kind: 'scale', scale: [1, 2, 3, 5, 8, 13],
   min: 1, max: 13, targetMin: null, targetMax: null,
   values: data.rating.values.map((value) => (value == null ? null : Number(value))),
 });

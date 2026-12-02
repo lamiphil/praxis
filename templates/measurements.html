@@ -4,6 +4,7 @@
 {{template "head" "Mesures"}}
   <script src="/static/sortable.min.js?v=1.15.6" defer></script>
   <script src="/static/reorder.js?v=2" defer></script>
+  <script src="/static/measurements.js?v=1" defer></script>
 </head>
 <body>
 {{template "nav" "measurements"}}
@@ -65,10 +66,12 @@
 
 {{define "measurement-fields"}}
 <label class="wide">Nom<input name="name" value="{{.Name}}" required maxlength="80"></label>
-<label>Unité<input name="unit" value="{{.Unit}}" maxlength="20" placeholder="h, km…"></label>
-<label>Précision<select name="step">{{range .Steps}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}</select></label>
-<label>Minimum<input name="min" value="{{.Min}}" inputmode="decimal" required></label>
-<label>Maximum<input name="max" value="{{.Max}}" inputmode="decimal" required></label>
+<label>Type<select name="kind" data-measurement-kind>{{range .Kinds}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}</select></label>
+<label class="wide measurement-scale-only" data-measurement-field="scale"{{if not .IsScale}} hidden{{end}}>Valeurs<input name="scale_values" value="{{.ScaleList}}" inputmode="decimal" placeholder="1, 2, 3, 5, 8, 13" maxlength="200"></label>
+<label class="measurement-numeric-only" data-measurement-field="unit"{{if .IsScale}} hidden{{end}}>Unité<input name="unit" value="{{.Unit}}" maxlength="20" placeholder="h, km…"></label>
+<label class="measurement-numeric-only" data-measurement-field="step"{{if .IsScale}} hidden{{end}}>Précision<select name="step">{{range .Steps}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}</select></label>
+<label class="measurement-numeric-only" data-measurement-field="min"{{if .IsScale}} hidden{{end}}>Minimum<input name="min" value="{{.Min}}" inputmode="decimal"{{if not .IsScale}} required{{end}}></label>
+<label class="measurement-numeric-only" data-measurement-field="max"{{if .IsScale}} hidden{{end}}>Maximum<input name="max" value="{{.Max}}" inputmode="decimal"{{if not .IsScale}} required{{end}}></label>
 <label>Objectif min.<input name="target_min" value="{{.TargetMin}}" inputmode="decimal" placeholder="Aucun"></label>
 <label>Objectif max.<input name="target_max" value="{{.TargetMax}}" inputmode="decimal" placeholder="Aucun"></label>
 <label class="wide">Aide<input name="hint" value="{{.Hint}}" maxlength="200" placeholder="Optionnel"></label>

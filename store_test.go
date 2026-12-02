@@ -546,3 +546,134 @@ func TestExportIncludesRatingOnlyDay(t *testing.T) {
 		t.Fatalf("rating-only day missing from export: %+v", rows)
 	}
 }
+
+func TestScaleMeasurement(t *testing.T) {
+	store := testStore(t)
+	fib := Measurement{
+		Name: "Productivité", Kind: KindScale,
+		ScaleValues: []float64{1, 2, 3, 5, 8, 13},
+		Hint:        "Échelle Fibonacci",
+	}
+	if err := store.SaveMeasurement(fib); err != nil {
+		t.Fatalf("save fibonacci: %v", err)
+	}
+	loaded := measurementByKey(t, store, "productivite")
+	if loaded.Kind != KindScale || len(loaded.ScaleValues) != 6 || loaded.Min != 1 || loaded.Max != 13 {
+		t.Fatalf("scale not persisted: %+v", loaded)
+	}
+
+	// Rejects invalid scale definitions.
+	for _, bad := range []Measurement{
+		{Name: "x", Kind: KindScale, ScaleValues: []float64{1}},                   // too few
+		{Name: "x", Kind: KindScale, ScaleValues: []float64{1, 1}},                // not strictly increasing
+		{Name: "x", Kind: KindScale, ScaleValues: []float64{3, 1}},                // out of order
+		{Name: "x", Kind: KindScale, ScaleValues: []float64{1, 2, 3}, TargetMin: floatPointer(4)}, // target off-list
+	} {
+		if err := store.SaveMeasurement(bad); err == nil {
+			t.Fatalf("expected invalid scale to fail: %+v", bad)
+		}
+	}
+
+	// Recording a scale value works for an allowed value and fails for any other.
+	if err := store.SaveDay("2026-11-15", "2026-11-15",
+		nil, map[int64]*float64{loaded.ID: floatPointer(5)}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.SaveDay("2026-11-15", "2026-11-15",
+		nil, map[int64]*float64{loaded.ID: floatPointer(4)}, nil); err == nil {
+		t.Fatal("expected off-list scale value to fail")
+	}
+
+	// A scale list change that excludes a stored value is rejected.
+	narrowed := loaded
+	narrowed.ScaleValues = []float64{1, 2, 3}
+	if err := store.SaveMeasurement(narrowed); err == nil {
+		t.Fatal("expected narrowed scale that drops a stored value to fail")
+	}
+
+	// A scale list change that keeps every stored value succeeds and persists.
+	widened := loaded
+	widened.ScaleValues = []float64{1, 2, 3, 5, 8, 13, 21}
+	if err := store.SaveMeasurement(widened); err != nil {
+		t.Fatalf("widen: %v", err)
+	}
+	widenedLoaded := measurementByKey(t, store, "productivite")
+	if len(widenedLoaded.ScaleValues) != 7 || widenedLoaded.Max != 21 {
+		t.Fatalf("widened scale not persisted: %+v", widenedLoaded)
+	}
+
+	// Changing the kind of an existing measurement is rejected.
+	switched := loaded
+	switched.Kind = KindNumeric
+	switched.Step = 1
+	switched.Min = 1
+	switched.Max = 13
+	if err := store.SaveMeasurement(switched); err == nil {
+		t.Fatal("expected kind change to fail")
+	}
+}
+
+func TestDayRatingMirrorsToMeasurement(t *testing.T) {
+	store := testStore(t)
+
+	// A system-managed row backs the day rating, hidden from /measurements.
+	if note, err := store.MeasurementByKey("note-journee"); err != nil {
+		t.Fatalf("missing note-journee seed: %v", err)
+	} else if note.Kind != KindScale || len(note.ScaleValues) != 6 || !note.IsSystem() {
+		t.Fatalf("unexpected note-journee seed: %+v", note)
+	}
+	if list, _ := store.Measurements(); len(list) != 2 {
+		t.Fatalf("system row leaked into Measurements: %+v", list)
+	}
+
+	rating := 8
+	if err := store.SaveDay("2026-11-14", "2026-11-15", &rating, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	var mirrored float64
+	if err := store.db.QueryRow(`
+SELECT v.value FROM measurement_values v JOIN measurements m ON m.id = v.measurement_id
+WHERE m.key = 'note-journee' AND v.day_date = '2026-11-14'`).Scan(&mirrored); err != nil {
+		t.Fatalf("rating not mirrored into measurement_values: %v", err)
+	}
+	if mirrored != 8 {
+		t.Fatalf("mirrored rating = %v, want 8", mirrored)
+	}
+
+	// Clearing the rating clears the mirror row.
+	if err := store.SaveDay("2026-11-14", "2026-11-15", nil, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	var rows int
+	if err := store.db.QueryRow(`
+SELECT COUNT(*) FROM measurement_values v JOIN measurements m ON m.id = v.measurement_id
+WHERE m.key = 'note-journee' AND v.day_date = '2026-11-14'`).Scan(&rows); err != nil {
+		t.Fatal(err)
+	}
+	if rows != 0 {
+		t.Fatalf("expected rating mirror cleared, got %d row(s)", rows)
+	}
+
+	// Writing the mirror directly reflects back into days.rating.
+	note, _ := store.MeasurementByKey("note-journee")
+	if err := store.SaveDay("2026-11-13", "2026-11-15",
+		nil, map[int64]*float64{note.ID: floatPointer(3)}, nil); err != nil {
+		t.Fatal(err)
+	}
+	var legacy sql.NullInt64
+	if err := store.db.QueryRow("SELECT rating FROM days WHERE date = '2026-11-13'").Scan(&legacy); err != nil {
+		t.Fatal(err)
+	}
+	if !legacy.Valid || legacy.Int64 != 3 {
+		t.Fatalf("days.rating not refreshed from measurement mirror: %+v", legacy)
+	}
+
+	// The system row is not deletable and not editable via the user API.
+	if err := store.DeleteMeasurement(note.ID); err == nil {
+		t.Fatal("expected deleting the system row to fail")
+	}
+	note.Name = "Changed"
+	if err := store.SaveMeasurement(note); err == nil {
+		t.Fatal("expected editing the system row to fail")
+	}
+}
