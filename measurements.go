@@ -298,6 +298,32 @@ func (s *Store) Scales() ([]Measurement, error) {
 	return s.measurementsFiltered(KindScale)
 }
 
+// SystemScales returns scale rows backed by Praxis itself (e.g. the
+// `note-journee` mirror of the day rating). They are shown read-only on
+// /scales so the user can see which built-in scales exist.
+func (s *Store) SystemScales() ([]Measurement, error) {
+	placeholders, args := systemKeyPlaceholders()
+	rows, err := s.db.Query(`SELECT `+measurementColumns+`,
+       (SELECT COUNT(*) FROM measurement_values v WHERE v.measurement_id = m.id)
+FROM measurements m WHERE m.kind = 'scale' AND m.key IN (`+placeholders+`)
+ORDER BY m.position, m.id`, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var result []Measurement
+	for rows.Next() {
+		var count int
+		m, err := scanMeasurement(rows, &count)
+		if err != nil {
+			return nil, err
+		}
+		m.ValueCount = count
+		result = append(result, m)
+	}
+	return result, rows.Err()
+}
+
 func (s *Store) measurementsFiltered(kind string) ([]Measurement, error) {
 	placeholders, args := systemKeyPlaceholders()
 	query := `SELECT ` + measurementColumns + `,

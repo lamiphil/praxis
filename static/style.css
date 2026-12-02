@@ -638,6 +638,16 @@ a.calendar-day:active { transform: scale(.94); }
 .measurement-actions { grid-column: 1 / -1; display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 10px; }
 .measurement-actions small { margin-right: auto; }
 .measurement-form.archived { opacity: .7; }
+.scale-form, .scale-form.sortable-habit { grid-template-columns: 44px 1fr; align-items: start; }
+.scale-form:not(.sortable-habit) { grid-template-columns: 1fr; }
+.scale-form .drag-handle { margin-top: 23px; }
+.scale-form.archived { opacity: .7; }
+.system-scale { padding: 14px 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); display: grid; gap: 10px; opacity: .92; }
+.system-scale-heading { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px; }
+.system-scale-fields { display: grid; gap: 6px; margin: 0; }
+.system-scale-fields > div { display: grid; grid-template-columns: 90px 1fr; gap: 10px; }
+.system-scale-fields dt { color: var(--muted); font-size: .85rem; font-weight: 600; }
+.system-scale-fields dd { margin: 0; color: var(--text); }
 
 /* ---------- Phone ---------- */
 
@@ -681,8 +691,10 @@ a.calendar-day:active { transform: scale(.94); }
   .habit-form button:not(.drag-handle) { grid-column: 1 / -1; }
   .habit-advanced-body { grid-template-columns: 1fr 1fr; }
   .habit-advanced-body button { grid-column: 1 / -1; }
-  .measurement-form, .measurement-form.sortable-habit { grid-template-columns: 1fr; }
-  .measurement-form .drag-handle { margin-top: 0; }
+  .measurement-form, .measurement-form.sortable-habit,
+  .scale-form, .scale-form.sortable-habit { grid-template-columns: 1fr; }
+  .measurement-form .drag-handle, .scale-form .drag-handle { margin-top: 0; }
+  .system-scale-fields > div { grid-template-columns: 1fr; gap: 2px; }
   .measurement-fields { grid-template-columns: 1fr 1fr; }
   .measurement-form .measurement-fields .wide { grid-column: 1 / -1; }
   .measurement-actions button:not(.drag-handle) { grid-column: auto; }

@@ -1,5 +1,14 @@
 # Praxis - Log
 
+## 2026-12-02 - Échelles gérées par Praxis visibles (v0.7.1)
+
+**2026-12-02 | 10:50**
+
+La page `Échelles` affiche maintenant la section `Gérées par Praxis` avec la `Note de la journée` (clé `note-journee`, valeurs Fibonacci `1, 2, 3, 5, 8, 13`).
+
+- Nouveau helper `SystemScales()` et section lecture-seule dans `templates/scales.html`. Aucun formulaire, aucun bouton: la ligne ne peut être ni modifiée ni supprimée (le blocage existait déjà côté serveur dans `SaveMeasurement`/`DeleteMeasurement`).
+- Aucun changement de schéma, de sauvegarde, ni de route.
+
 ## 2026-12-02 - Mesures / Échelles séparées (v0.7.0)
 
 **2026-12-02 | 10:15**

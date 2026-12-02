@@ -72,6 +72,7 @@ type measurementView struct {
 	Scale         []scaleOption
 	ScaleList     string
 	IsScale       bool
+	IsSystem      bool
 	Step          string
 	Min           string
 	Max           string
@@ -107,8 +108,9 @@ type measurementsPage struct {
 }
 
 type scalesPage struct {
-	Scales []measurementView
-	New    measurementView
+	Scales  []measurementView
+	System  []measurementView
+	New     measurementView
 }
 
 type calendarCell struct {
@@ -795,8 +797,18 @@ func (a *App) scales(w http.ResponseWriter, _ *http.Request) {
 	for _, m := range scales {
 		views = append(views, newMeasurementView(m, nil))
 	}
+	system, err := a.store.SystemScales()
+	if err != nil {
+		a.serverError(w, err)
+		return
+	}
+	systemViews := make([]measurementView, 0, len(system))
+	for _, m := range system {
+		systemViews = append(systemViews, newMeasurementView(m, nil))
+	}
 	a.render(w, "scales.html", scalesPage{
 		Scales: views,
+		System: systemViews,
 		New:    newMeasurementView(Measurement{Kind: KindScale, Step: 1}, nil),
 	})
 }
@@ -1296,7 +1308,7 @@ func newMeasurementView(m Measurement, value *float64) measurementView {
 	}
 	view := measurementView{
 		ID: m.ID, Key: m.Key, Name: m.Name, Unit: m.Unit, Hint: m.Hint,
-		Kind: kind, IsScale: kind == KindScale, ScaleList: formatScaleList(m.ScaleValues),
+		Kind: kind, IsScale: kind == KindScale, IsSystem: m.IsSystem(), ScaleList: formatScaleList(m.ScaleValues),
 		Step: formatNumber(m.Step), Min: min, Max: max,
 		TargetMin: formatOptionalNumber(m.TargetMin), TargetMax: formatOptionalNumber(m.TargetMax),
 		TargetLabel: targetLabel(m), Value: formatOptionalNumber(value), State: m.TargetState(value),
