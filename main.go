@@ -903,19 +903,26 @@ func (a *App) saveScale(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if len(values) == 0 {
-		rangeMin, err := parseDecimal(r.FormValue("range_min"))
+		rawMin := strings.TrimSpace(r.FormValue("range_min"))
+		rawStep := strings.TrimSpace(r.FormValue("range_step"))
+		rawMax := strings.TrimSpace(r.FormValue("range_max"))
+		if rawMin == "" && rawStep == "" && rawMax == "" {
+			http.Error(w, "remplis « Valeurs » (ex. 1, 2, 3, 5, 8, 13), ou ouvre « Générer la liste à partir d’une plage » et saisis Minimum, Pas et Maximum.", http.StatusBadRequest)
+			return
+		}
+		rangeMin, err := parseDecimal(rawMin)
 		if err != nil || rangeMin == nil {
-			http.Error(w, "minimum invalide", http.StatusBadRequest)
+			http.Error(w, "minimum de la plage invalide", http.StatusBadRequest)
 			return
 		}
-		rangeStep, err := parseDecimal(r.FormValue("range_step"))
+		rangeStep, err := parseDecimal(rawStep)
 		if err != nil || rangeStep == nil {
-			http.Error(w, "pas invalide", http.StatusBadRequest)
+			http.Error(w, "pas de la plage invalide", http.StatusBadRequest)
 			return
 		}
-		rangeMax, err := parseDecimal(r.FormValue("range_max"))
+		rangeMax, err := parseDecimal(rawMax)
 		if err != nil || rangeMax == nil {
-			http.Error(w, "maximum invalide", http.StatusBadRequest)
+			http.Error(w, "maximum de la plage invalide", http.StatusBadRequest)
 			return
 		}
 		expanded, err := expandScaleRange(*rangeMin, *rangeStep, *rangeMax)

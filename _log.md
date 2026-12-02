@@ -1,5 +1,15 @@
 # Praxis - Log
 
+## 2026-12-02 - Message d'erreur explicite sur /scales (v0.7.2)
+
+**2026-12-02 | 11:25**
+
+Lecture de l'écran : avec seulement `Nom`, `Aide` et `Objectif min` remplis, l'ajout d'une échelle retournait `minimum invalide`. La cause : le placeholder « 1, 2, 3, 5, 8, 13 » du champ `Valeurs` se lit comme une valeur par défaut en mode sombre; l'utilisateur ne remplit rien, le serveur bascule sur la plage et rejette `range_min` vide.
+
+- Placeholder `Valeurs` préfixé `ex.` pour qu'il se lise clairement comme un exemple.
+- Nouvelle phrase d'aide sous le champ : « Sépare les valeurs par des virgules… ».
+- Nouveau message côté serveur quand `Valeurs` et la plage sont vides : « Remplis « Valeurs »…, ou ouvre « Générer la liste à partir d'une plage »… ». Les trois erreurs partielles de la plage portent maintenant « de la plage » pour distinguer de l'`Objectif min`.
+
 ## 2026-12-02 - Échelles gérées par Praxis visibles (v0.7.1)
 
 **2026-12-02 | 10:50**

@@ -86,7 +86,7 @@
 
 {{define "scale-fields"}}
 <label class="wide">Nom<input name="name" value="{{.Name}}" required maxlength="80" placeholder="ex. Note de la journée"></label>
-<label class="wide">Valeurs<input name="scale_values" value="{{.ScaleList}}" inputmode="decimal" placeholder="1, 2, 3, 5, 8, 13" maxlength="200"></label>
+<label class="wide">Valeurs<input name="scale_values" value="{{.ScaleList}}" inputmode="decimal" placeholder="ex. 1, 2, 3, 5, 8, 13" maxlength="200"></label>
 <label class="wide">Aide<input name="hint" value="{{.Hint}}" maxlength="200" placeholder="Optionnel"></label>
 <details class="advanced-fields">
   <summary>Générer la liste à partir d’une plage</summary>
@@ -97,6 +97,7 @@
   </div>
   <p class="hint">Alternative au champ Valeurs : la plage est expansée au moment d’enregistrer (ex. 1, 1, 10 → 1, 2, 3, …, 10). Laisse ces trois champs vides si tu remplis Valeurs.</p>
 </details>
+<p class="hint field-hint">Sépare les valeurs par des virgules (ex. <code>1, 2, 3, 5, 8, 13</code>). Si tu préfères une plage régulière, ouvre « Générer la liste à partir d’une plage » et laisse ce champ vide.</p>
 <label>Objectif min.<input name="target_min" value="{{.TargetMin}}" inputmode="decimal" placeholder="Aucun"></label>
 <label>Objectif max.<input name="target_max" value="{{.TargetMax}}" inputmode="decimal" placeholder="Aucun"></label>
 {{end}}
