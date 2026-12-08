@@ -232,6 +232,305 @@ func measurementByKey(t *testing.T, store *Store, key string) Measurement {
 }
 
 func floatPointer(value float64) *float64 { return &value }
+func int64Pointer(value int64) *int64 { return &value }
+
+// linkable sets up a numeric measurement with a default_value so
+// validateHabitDerivation accepts a link to it.
+func linkable(t *testing.T, store *Store, name, unit string, defaultValue float64) Measurement {
+	t.Helper()
+	if err := store.SaveMeasurement(Measurement{
+		Name: name, Unit: unit, Step: 1, Min: 0, Max: 100,
+		DefaultValue: floatPointer(defaultValue),
+	}); err != nil {
+		t.Fatalf("save measurement: %v", err)
+	}
+	for _, m := range mustMeasurements(t, store) {
+		if m.Name == name {
+			return m
+		}
+	}
+	t.Fatalf("measurement %s not found", name)
+	return Measurement{}
+}
+
+func mustMeasurements(t *testing.T, store *Store) []Measurement {
+	t.Helper()
+	ms, err := store.NumericMeasurements()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return ms
+}
+
+func TestMeasurementDefaultValueRoundTrip(t *testing.T) {
+	store := testStore(t)
+	m := linkable(t, store, "Alcool", "verre(s)", 0)
+	if m.DefaultValue == nil || *m.DefaultValue != 0 {
+		t.Fatalf("default not persisted: %+v", m.DefaultValue)
+	}
+	// A default outside the bounds is rejected.
+	bad := m
+	bad.DefaultValue = floatPointer(1000) // above max 100
+	if err := store.SaveMeasurement(bad); err == nil {
+		t.Fatal("expected out-of-bounds default to fail")
+	}
+}
+
+func TestSaveDayStoresDefaultWhenBlank(t *testing.T) {
+	store := testStore(t)
+	m := linkable(t, store, "Alcool", "verre(s)", 0)
+	// Posted value is nil (blank) → default (0) stored.
+	values := map[int64]*float64{m.ID: nil}
+	if err := store.SaveDay("2026-11-15", "2026-11-15", nil, values, nil); err != nil {
+		t.Fatal(err)
+	}
+	day, err := store.Day("2026-11-15")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var found bool
+	for _, dm := range day.Measurements {
+		if dm.ID == m.ID {
+			found = true
+			if dm.Value == nil || *dm.Value != 0 {
+				t.Fatalf("expected default 0 stored, got %+v", dm.Value)
+			}
+		}
+	}
+	if !found {
+		t.Fatal("measurement not loaded")
+	}
+}
+
+func TestSaveDayWithoutDefaultStillClearsBlank(t *testing.T) {
+	store := testStore(t)
+	// A measurement WITHOUT default keeps historical behavior: blank deletes.
+	if err := store.SaveMeasurement(Measurement{Name: "Poids", Step: 1, Min: 0, Max: 500}); err != nil {
+		t.Fatal(err)
+	}
+	ms := mustMeasurements(t, store)
+	var poids Measurement
+	for _, m := range ms {
+		if m.Name == "Poids" {
+			poids = m
+		}
+	}
+	// First save a value, then clear it.
+	if err := store.SaveDay("2026-11-15", "2026-11-15", nil, map[int64]*float64{poids.ID: floatPointer(80)}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.SaveDay("2026-11-15", "2026-11-15", nil, map[int64]*float64{poids.ID: nil}, nil); err != nil {
+		t.Fatal(err)
+	}
+	day, _ := store.Day("2026-11-15")
+	for _, dm := range day.Measurements {
+		if dm.ID == poids.ID && dm.Value != nil {
+			t.Fatalf("expected blank to clear, got %+v", dm.Value)
+		}
+	}
+}
+
+func TestHabitDerivationValidation(t *testing.T) {
+	store := testStore(t)
+	alcool := linkable(t, store, "Alcool", "verre(s)", 0)
+	// A measurement with no default_value cannot be linked.
+	if err := store.SaveMeasurement(Measurement{Name: "NoDefault", Step: 1, Min: 0, Max: 100}); err != nil {
+		t.Fatal(err)
+	}
+	var noDefault Measurement
+	for _, m := range mustMeasurements(t, store) {
+		if m.Name == "NoDefault" {
+			noDefault = m
+		}
+	}
+	day, _ := store.Day("2026-11-15")
+	first := day.Habits[0]
+	// Partial fields are rejected.
+	partial := first
+	partial.DerivedMeasurementID = &alcool.ID
+	if err := store.SaveHabit(partial); err == nil {
+		t.Fatal("expected partial derivation to fail")
+	}
+	// Bad op is rejected.
+	badOp := first
+	badOp.DerivedMeasurementID = &alcool.ID
+	badOp.DerivedOp = "~"
+	badOp.DerivedThreshold = floatPointer(0)
+	if err := store.SaveHabit(badOp); err == nil {
+		t.Fatal("expected bad op to fail")
+	}
+	// Measurement without default_value is rejected.
+	noDef := first
+	noDef.DerivedMeasurementID = &noDefault.ID
+	noDef.DerivedOp = "<="
+	noDef.DerivedThreshold = floatPointer(0)
+	if err := store.SaveHabit(noDef); err == nil {
+		t.Fatal("expected measurement-without-default to fail")
+	}
+	// System measurement is rejected (note-journee is a scale, but also system).
+	// Scale measurement is rejected: find a scale.
+	scale := Measurement{Name: "Humeur", Kind: KindScale, ScaleValues: []float64{1, 2, 3}}
+	if err := store.SaveMeasurement(scale); err != nil {
+		t.Fatal(err)
+	}
+	var humeur Measurement
+	if scales, err := store.Scales(); err == nil {
+		for _, m := range scales {
+			if m.Name == "Humeur" {
+				humeur = m
+			}
+		}
+	}
+	scaleLink := first
+	scaleLink.DerivedMeasurementID = &humeur.ID
+	scaleLink.DerivedOp = "=="
+	scaleLink.DerivedThreshold = floatPointer(1)
+	if err := store.SaveHabit(scaleLink); err == nil {
+		t.Fatal("expected scale link to fail")
+	}
+	// Valid link succeeds and round-trips.
+	ok := first
+	ok.DerivedMeasurementID = &alcool.ID
+	ok.DerivedOp = "<="
+	ok.DerivedThreshold = floatPointer(0)
+	if err := store.SaveHabit(ok); err != nil {
+		t.Fatalf("expected valid link, got %v", err)
+	}
+	habits, _ := store.Habits()
+	var reloaded Habit
+	for _, h := range habits {
+		if h.ID == first.ID {
+			reloaded = h
+		}
+	}
+	if !reloaded.IsDerived() || reloaded.DerivedOp != "<=" || *reloaded.DerivedThreshold != 0 {
+		t.Fatalf("round-trip failed: %+v op=%q thr=%+v", reloaded.DerivedMeasurementID, reloaded.DerivedOp, reloaded.DerivedThreshold)
+	}
+	// Clear the link.
+	clear := reloaded
+	clear.DerivedMeasurementID = nil
+	clear.DerivedOp = ""
+	clear.DerivedThreshold = nil
+	if err := store.SaveHabit(clear); err != nil {
+		t.Fatal(err)
+	}
+	habits, _ = store.Habits()
+	for _, h := range habits {
+		if h.ID == first.ID && h.IsDerived() {
+			t.Fatal("expected link cleared")
+		}
+	}
+}
+
+func TestSaveDayComputesDerivedHabits(t *testing.T) {
+	store := testStore(t)
+	alcool := linkable(t, store, "Alcool", "verre(s)", 0)
+	day, _ := store.Day("2026-11-15")
+	linked := day.Habits[0]
+	other := day.Habits[1]
+	linked.DerivedMeasurementID = &alcool.ID
+	linked.DerivedOp = "<="
+	linked.DerivedThreshold = floatPointer(0)
+	if err := store.SaveHabit(linked); err != nil {
+		t.Fatal(err)
+	}
+
+	// Case 1: explicit value 0 → linked done.
+	if err := store.SaveDay("2026-11-15", "2026-11-15", nil,
+		map[int64]*float64{alcool.ID: floatPointer(0)},
+		map[int64]bool{other.ID: true}); err != nil {
+		t.Fatal(err)
+	}
+	got, _ := store.Day("2026-11-15")
+	for _, h := range got.Habits {
+		if h.ID == linked.ID && !h.Done {
+			t.Fatalf("expected linked habit done when value=0")
+		}
+		if h.ID == other.ID && !h.Done {
+			t.Fatalf("expected unlinked habit done from posted checkbox")
+		}
+	}
+
+	// Case 2: value 2 → linked NOT done.
+	if err := store.SaveDay("2026-11-15", "2026-11-15", nil,
+		map[int64]*float64{alcool.ID: floatPointer(2)},
+		map[int64]bool{other.ID: true}); err != nil {
+		t.Fatal(err)
+	}
+	got, _ = store.Day("2026-11-15")
+	for _, h := range got.Habits {
+		if h.ID == linked.ID && h.Done {
+			t.Fatal("expected linked habit NOT done when value=2")
+		}
+	}
+
+	// Case 3: blank value → default 0 is stored, linked habit done.
+	if err := store.SaveDay("2026-11-15", "2026-11-15", nil,
+		map[int64]*float64{alcool.ID: nil},
+		nil); err != nil {
+		t.Fatal(err)
+	}
+	got, _ = store.Day("2026-11-15")
+	for _, h := range got.Habits {
+		if h.ID == linked.ID && !h.Done {
+			t.Fatal("expected linked habit done when value is default 0")
+		}
+	}
+
+	// Case 4: posted checkbox for a linked habit is ignored (value says no).
+	if err := store.SaveDay("2026-11-15", "2026-11-15", nil,
+		map[int64]*float64{alcool.ID: floatPointer(5)},
+		map[int64]bool{linked.ID: true, other.ID: false}); err != nil {
+		t.Fatal(err)
+	}
+	got, _ = store.Day("2026-11-15")
+	for _, h := range got.Habits {
+		if h.ID == linked.ID && h.Done {
+			t.Fatal("expected posted checkbox to be ignored for linked habit")
+		}
+	}
+}
+
+func TestDerivedOperators(t *testing.T) {
+	store := testStore(t)
+	m := linkable(t, store, "Compteur", "", 0)
+	day, _ := store.Day("2026-11-15")
+	habit := day.Habits[0]
+	cases := []struct {
+		op       string
+		value    float64
+		thresh   float64
+		expected bool
+	}{
+		{"<", 0, 1, true}, {"<", 1, 1, false},
+		{"<=", 1, 1, true}, {"<=", 2, 1, false},
+		{">", 2, 1, true}, {">", 1, 1, false},
+		{">=", 1, 1, true}, {">=", 0, 1, false},
+		{"==", 3, 3, true}, {"==", 2, 3, false},
+	}
+	for _, c := range cases {
+		c := c
+		t.Run(c.op, func(t *testing.T) {
+			linked := habit
+			linked.DerivedMeasurementID = &m.ID
+			linked.DerivedOp = c.op
+			linked.DerivedThreshold = floatPointer(c.thresh)
+			if err := store.SaveHabit(linked); err != nil {
+				t.Fatal(err)
+			}
+			if err := store.SaveDay("2026-11-15", "2026-11-15", nil,
+				map[int64]*float64{m.ID: floatPointer(c.value)}, nil); err != nil {
+				t.Fatal(err)
+			}
+			got, _ := store.Day("2026-11-15")
+			for _, h := range got.Habits {
+				if h.ID == linked.ID && h.Done != c.expected {
+					t.Fatalf("%s %v %s %v = %v, want %v", "val", c.value, c.op, c.thresh, h.Done, c.expected)
+				}
+			}
+		})
+	}
+}
 
 func TestSeededMeasurementsSaveValidateTrendAndExport(t *testing.T) {
 	store := testStore(t)

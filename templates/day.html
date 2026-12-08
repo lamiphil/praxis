@@ -26,10 +26,10 @@
         <h2 id="habits-title">Qu’as-tu honoré?</h2>
         <p class="day-meta">
           {{if .Day.Saved}}<span class="status saved">Enregistrée</span>{{else}}<span class="status">À compléter</span>{{end}}
-          {{if .Day.Habits}}<span><span data-done-count>{{.DoneCount}}</span> / {{len .Day.Habits}} faites</span>{{end}}
+          {{with .VisibleHabits}}<span><span data-done-count>{{$.DoneCount}}</span> / {{len .}} faites</span>{{end}}
         </p>
         <div class="habit-list">
-          {{range .Day.Habits}}
+          {{range .VisibleHabits}}
           <label class="habit-check">
             <input type="checkbox" name="habit" value="{{.ID}}" {{if .Done}}checked{{end}}>
             <span class="checkmark" aria-hidden="true"></span>
@@ -71,7 +71,7 @@
             <div class="stepper">
               <button type="button" data-direction="-1" aria-label="Diminuer {{$m.Name}}">−</button>
               <div class="tracker-input">
-                <input id="m-{{$m.ID}}" name="m_{{$m.ID}}" type="number" min="{{$m.Min}}" max="{{$m.Max}}" step="{{$m.Step}}" inputmode="{{if $m.Integer}}numeric{{else}}decimal{{end}}" value="{{$m.Value}}" placeholder="—"{{if $m.Hint}} aria-describedby="m-{{$m.ID}}-hint"{{end}}>
+                <input id="m-{{$m.ID}}" name="m_{{$m.ID}}" type="number" min="{{$m.Min}}" max="{{$m.Max}}" step="{{$m.Step}}" inputmode="{{if $m.Integer}}numeric{{else}}decimal{{end}}" value="{{$m.Value}}" placeholder="{{if $m.HasDefault}}{{$m.DefaultValue}}{{else}}—{{end}}"{{if $m.Hint}} aria-describedby="m-{{$m.ID}}-hint"{{end}}>
                 {{if $m.Unit}}<span aria-hidden="true">{{$m.Unit}}</span>{{end}}
               </div>
               <button type="button" data-direction="1" aria-label="Augmenter {{$m.Name}}">+</button>

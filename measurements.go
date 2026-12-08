@@ -42,11 +42,15 @@ type Measurement struct {
 	Max         float64
 	TargetMin   *float64
 	TargetMax   *float64
-	Hint        string
-	Position    int
-	Reminder    bool
-	Archived    bool
-	ValueCount  int
+	// DefaultValue is written to measurement_values on SaveDay when the posted
+	// value is blank, and rendered as the HTML placeholder on the Journée
+	// input. nil keeps the historical behavior (blank means unknown).
+	DefaultValue *float64
+	Hint         string
+	Position     int
+	Reminder     bool
+	Archived     bool
+	ValueCount   int
 }
 
 // IsScale reports whether the measurement is a scale measurement.
@@ -84,7 +88,7 @@ const (
 
 const measurementColumns = `m.id, m.key, m.name, m.unit, m.kind,
        COALESCE(m.scale_values, ''), m.step, m.min_value, m.max_value,
-       m.target_min, m.target_max, m.hint, m.position, m.reminder, m.archived_at IS NOT NULL`
+       m.target_min, m.target_max, m.default_value, m.hint, m.position, m.reminder, m.archived_at IS NOT NULL`
 
 const measurementSchema = `
 CREATE TABLE IF NOT EXISTS measurements (
@@ -167,6 +171,9 @@ func (s *Store) migrateMeasurements() error {
 	for _, migration := range []struct{ name, sql string }{
 		{"kind", "ALTER TABLE measurements ADD COLUMN kind TEXT NOT NULL DEFAULT 'numeric' CHECK (kind IN ('numeric', 'scale'))"},
 		{"scale_values", "ALTER TABLE measurements ADD COLUMN scale_values TEXT"},
+		// v0.8.0: optional default value, saved on blank input and rendered
+		// as the Journée placeholder. Older images ignore the column.
+		{"default_value", "ALTER TABLE measurements ADD COLUMN default_value REAL"},
 	} {
 		var exists int
 		if err := s.db.QueryRow("SELECT COUNT(*) FROM pragma_table_info('measurements') WHERE name = ?", migration.name).Scan(&exists); err != nil {
@@ -237,11 +244,11 @@ type rowScanner interface{ Scan(...any) error }
 
 func scanMeasurement(row rowScanner, extra ...any) (Measurement, error) {
 	var m Measurement
-	var targetMin, targetMax sql.NullFloat64
+	var targetMin, targetMax, defaultValue sql.NullFloat64
 	var scaleValues string
 	dest := append([]any{&m.ID, &m.Key, &m.Name, &m.Unit, &m.Kind, &scaleValues,
 		&m.Step, &m.Min, &m.Max,
-		&targetMin, &targetMax, &m.Hint, &m.Position, &m.Reminder, &m.Archived}, extra...)
+		&targetMin, &targetMax, &defaultValue, &m.Hint, &m.Position, &m.Reminder, &m.Archived}, extra...)
 	if err := row.Scan(dest...); err != nil {
 		return m, err
 	}
@@ -250,6 +257,9 @@ func scanMeasurement(row rowScanner, extra ...any) (Measurement, error) {
 	}
 	if targetMax.Valid {
 		m.TargetMax = &targetMax.Float64
+	}
+	if defaultValue.Valid {
+		m.DefaultValue = &defaultValue.Float64
 	}
 	if m.Kind == "" {
 		m.Kind = KindNumeric
@@ -432,10 +442,18 @@ func saveDayMeasurements(tx *sql.Tx, date string, values map[int64]*float64) err
 			}
 		}
 		if value == nil {
-			if _, err := tx.Exec("DELETE FROM measurement_values WHERE measurement_id = ? AND day_date = ?", id, date); err != nil {
-				return err
+			if m.DefaultValue != nil {
+				// Blank on a saved day stores the default, so Journée's
+				// pre-filled placeholder survives an empty submission and
+				// linked habits can always derive from a definite value.
+				defaultValue := *m.DefaultValue
+				value = &defaultValue
+			} else {
+				if _, err := tx.Exec("DELETE FROM measurement_values WHERE measurement_id = ? AND day_date = ?", id, date); err != nil {
+					return err
+				}
+				continue
 			}
-			continue
 		}
 		if !m.ValidValue(*value) {
 			return fmt.Errorf("valeur invalide pour %s", m.Name)
@@ -507,12 +525,12 @@ func (s *Store) SaveMeasurement(m Measurement) error {
 		// so adding one keeps positions contiguous even when system rows exist.
 		placeholders, systemArgs := systemKeyPlaceholders()
 		nextArgs := append([]any{key, m.Name, m.Unit, m.Kind, encodedScale, m.Step, m.Min, m.Max,
-			nullableFloat(m.TargetMin), nullableFloat(m.TargetMax), m.Hint}, systemArgs...)
+			nullableFloat(m.TargetMin), nullableFloat(m.TargetMax), nullableFloat(m.DefaultValue), m.Hint}, systemArgs...)
 		nextArgs = append(nextArgs, m.Archived)
 		if _, err := tx.Exec(`
 INSERT INTO measurements (key, name, unit, kind, scale_values, step, min_value, max_value,
-  target_min, target_max, hint, position, archived_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
+  target_min, target_max, default_value, hint, position, archived_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
   (SELECT COALESCE(MAX(position), 0) + 1 FROM measurements WHERE key NOT IN (`+placeholders+`)),
   CASE WHEN ? THEN CURRENT_TIMESTAMP END)`,
 			nextArgs...); err != nil {
@@ -555,10 +573,10 @@ VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
 	// The reminder column is not updated since v0.4.0: the reminder is now global. Existing values stay for rollback.
 	result, err := tx.Exec(`
 UPDATE measurements SET name = ?, unit = ?, scale_values = ?, step = ?, min_value = ?, max_value = ?,
-  target_min = ?, target_max = ?, hint = ?,
+  target_min = ?, target_max = ?, default_value = ?, hint = ?,
   archived_at = CASE WHEN ? THEN COALESCE(archived_at, CURRENT_TIMESTAMP) END
 WHERE id = ?`, m.Name, m.Unit, encodedScale, m.Step, m.Min, m.Max,
-		nullableFloat(m.TargetMin), nullableFloat(m.TargetMax),
+		nullableFloat(m.TargetMin), nullableFloat(m.TargetMax), nullableFloat(m.DefaultValue),
 		m.Hint, m.Archived, m.ID)
 	if err != nil {
 		return err
@@ -799,6 +817,9 @@ func (m Measurement) validateDefinition() error {
 		if m.TargetMin != nil && m.TargetMax != nil && *m.TargetMin > *m.TargetMax {
 			return errors.New("l’objectif minimum dépasse l’objectif maximum")
 		}
+		if m.DefaultValue != nil {
+			return errors.New("la valeur par défaut n’est acceptée que pour les mesures numériques")
+		}
 		return nil
 	}
 	switch {
@@ -816,6 +837,9 @@ func (m Measurement) validateDefinition() error {
 	}
 	if m.TargetMin != nil && m.TargetMax != nil && *m.TargetMin > *m.TargetMax {
 		return errors.New("l’objectif minimum dépasse l’objectif maximum")
+	}
+	if m.DefaultValue != nil && !m.ValidValue(*m.DefaultValue) {
+		return errors.New("la valeur par défaut est hors bornes ou ne respecte pas la précision")
 	}
 	return nil
 }

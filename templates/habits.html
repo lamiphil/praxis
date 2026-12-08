@@ -59,6 +59,22 @@
               {{end}}
             </div>
           </details>
+          {{$habit := .}}
+          <details class="habit-advanced"{{if $habit.IsDerived}} open{{end}}>
+            <summary>Lier à une mesure{{if $habit.IsDerived}} · {{$habit.DerivedOpLabel}} {{$habit.DerivedThresholdDisplay}}{{end}}</summary>
+            <div class="habit-advanced-body">
+              <label>Mesure<select name="derived_measurement_id">
+                <option value=""{{if not $habit.IsDerived}} selected{{end}}>— Non liée —</option>
+                {{range $.LinkCandidates}}<option value="{{.ID}}"{{if eq .ID $habit.LinkedMeasurementID}} selected{{end}}>{{.Label}}</option>{{end}}
+              </select></label>
+              <label>Opérateur<select name="derived_op">
+                <option value=""{{if not $habit.IsDerived}} selected{{end}}>—</option>
+                {{range $.DerivedOps}}<option value="{{.Value}}"{{if eq .Value $habit.DerivedOp}} selected{{end}}>{{.Label}}</option>{{end}}
+              </select></label>
+              <label>Seuil<input name="derived_threshold" type="number" step="any" inputmode="decimal" value="{{$habit.DerivedThresholdDisplay}}" placeholder="0"></label>
+            </div>
+            <p class="hint">L’habitude disparaît de la Journée. Elle est marquée réussie quand la valeur enregistrée satisfait le critère. Pour qu’un champ vide compte, la mesure doit avoir une valeur par défaut.</p>
+          </details>
         </form>
         {{end}}
       </div>

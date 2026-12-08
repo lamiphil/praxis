@@ -14,7 +14,8 @@ The local version includes:
 - past-day editing through a monthly calendar;
 - rolling 30-day charts, recorded-day counts, and averages for every active measurement;
 - an optional per-device Web Push reminder at 20:00 America/Toronto when any active measurement is blank;
-- habit creation, ordering, criteria, activation, and archival;
+- habit creation, ordering, criteria, activation, archival, and optional derivation from a numeric measurement (op `<`, `≤`, `>`, `≥`, `=` and a threshold);
+- an optional default value per numeric measurement, rendered as the Journée placeholder and saved when the field is left blank;
 - CSV export: `/export.csv` keeps its historical columns, and `/measurements.csv` lists every recorded value as `date,mesure,nom,unite,valeur`.
 
 A measurement with recorded values can only be archived. Archiving hides it from new entries and trends, keeps its values visible on the days that have them, and keeps them in the export. Bounds or precision changes that would exclude recorded values are rejected. The measurement key is derived from the first name and never changes, so CSV and Grafana queries stay stable after a rename.
@@ -75,5 +76,7 @@ git push origin v0.1.0
 Schema upgrades only add nullable columns and new tables. Existing dates remain blank until backfilled. The `v0.1.3` binary can still open an upgraded database and ignores the tracker and Web Push data.
 
 `v0.3.0` adds the `measurements`, `measurement_values`, and `schema_markers` tables. On first start it seeds `Sommeil` and `Cafés` once and copies the legacy `days.sleep_minutes` and `days.coffee_count` values into them. The legacy columns stay and mirror the `sommeil` and `cafes` values on every save, so a `v0.2.x` binary can be used as a rollback without data loss for those two measurements. Values written by `v0.2.x` during a rollback are copied back on the next `v0.3.0` start when the date has no generic value yet.
+
+`v0.8.0` adds `habits.derived_measurement_id` / `derived_op` / `derived_threshold` and `measurements.default_value`. A derived habit disappears from the Journée page: `SaveDay` computes its `habit_values.done` from the stored measurement value (blank falls back to `default_value`, which is required at link time). A posted `habit` checkbox for a derived habit is ignored. All four columns stay NULL for existing rows, so `v0.7.x` keeps running against the upgraded database and the derivation simply stops applying.
 
 The production homelab repository owns Grafana reporting, R2 backups, Kubernetes manifests, Authentik ForwardAuth, and `praxis.lamiphil.dev` TLS.

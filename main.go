@@ -79,6 +79,8 @@ type measurementView struct {
 	TargetMin     string
 	TargetMax     string
 	TargetLabel   string
+	DefaultValue  string
+	HasDefault    bool
 	Value         string
 	State         string
 	Integer       bool
@@ -129,9 +131,25 @@ type calendarPage struct {
 }
 
 type habitsPage struct {
-	Habits       []Habit
-	Today        string
-	NextPosition int
+	Habits         []Habit
+	Today          string
+	NextPosition   int
+	LinkCandidates []derivedCandidate
+	DerivedOps     []derivedOpOption
+}
+
+// derivedCandidate is a numeric non-archived non-system measurement the
+// Habitudes form can link to.
+type derivedCandidate struct {
+	ID    int64
+	Name  string
+	Unit  string
+	Label string
+}
+
+type derivedOpOption struct {
+	Value string
+	Label string
 }
 
 type trendMeasurement struct {
@@ -693,7 +711,45 @@ func (a *App) habits(w http.ResponseWriter, r *http.Request) {
 		a.serverError(w, err)
 		return
 	}
-	a.render(w, "habits.html", habitsPage{Habits: habits, Today: a.today(), NextPosition: len(habits) + 1})
+	candidates, err := a.linkCandidates()
+	if err != nil {
+		a.serverError(w, err)
+		return
+	}
+	a.render(w, "habits.html", habitsPage{
+		Habits:         habits,
+		Today:          a.today(),
+		NextPosition:   len(habits) + 1,
+		LinkCandidates: candidates,
+		DerivedOps: []derivedOpOption{
+			{Value: "<", Label: "<"},
+			{Value: "<=", Label: "≤"},
+			{Value: "==", Label: "="},
+			{Value: ">=", Label: "≥"},
+			{Value: ">", Label: ">"},
+		},
+	})
+}
+
+// linkCandidates lists numeric non-archived non-system measurements that have
+// a default_value, because validateHabitDerivation requires one.
+func (a *App) linkCandidates() ([]derivedCandidate, error) {
+	measurements, err := a.store.NumericMeasurements()
+	if err != nil {
+		return nil, err
+	}
+	out := make([]derivedCandidate, 0, len(measurements))
+	for _, m := range measurements {
+		if m.Archived || m.DefaultValue == nil {
+			continue
+		}
+		label := m.Name
+		if m.Unit != "" {
+			label = m.Name + " (" + m.Unit + ")"
+		}
+		out = append(out, derivedCandidate{ID: m.ID, Name: m.Name, Unit: m.Unit, Label: label})
+	}
+	return out, nil
 }
 
 func (a *App) saveHabit(w http.ResponseWriter, r *http.Request) {
@@ -725,6 +781,27 @@ func (a *App) saveHabit(w http.ResponseWriter, r *http.Request) {
 		Position:    position,
 		ActiveFrom:  r.FormValue("active_from"),
 		ActiveUntil: r.FormValue("active_until"),
+		DerivedOp:   strings.TrimSpace(r.FormValue("derived_op")),
+	}
+	if raw := strings.TrimSpace(r.FormValue("derived_measurement_id")); raw != "" {
+		mid, err := strconv.ParseInt(raw, 10, 64)
+		if err != nil || mid <= 0 {
+			http.Error(w, "mesure liée invalide", http.StatusBadRequest)
+			return
+		}
+		habit.DerivedMeasurementID = &mid
+	}
+	if threshold, err := parseDecimal(r.FormValue("derived_threshold")); err != nil {
+		http.Error(w, "seuil invalide", http.StatusBadRequest)
+		return
+	} else if threshold != nil {
+		habit.DerivedThreshold = threshold
+	}
+	// When the user clears the link select, drop the op and threshold too so
+	// SaveHabit sees an “all three empty” state instead of a mismatch.
+	if habit.DerivedMeasurementID == nil {
+		habit.DerivedOp = ""
+		habit.DerivedThreshold = nil
 	}
 	if err := a.store.SaveHabit(habit); err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
@@ -862,7 +939,7 @@ func (a *App) saveMeasurement(w http.ResponseWriter, r *http.Request) {
 	for _, field := range []struct {
 		name     string
 		optional **float64
-	}{{"target_min", &m.TargetMin}, {"target_max", &m.TargetMax}} {
+	}{{"target_min", &m.TargetMin}, {"target_max", &m.TargetMax}, {"default_value", &m.DefaultValue}} {
 		value, err := parseDecimal(r.FormValue(field.name))
 		if err != nil {
 			http.Error(w, "nombre invalide: "+field.name, http.StatusBadRequest)
@@ -1318,6 +1395,7 @@ func newMeasurementView(m Measurement, value *float64) measurementView {
 		Kind: kind, IsScale: kind == KindScale, IsSystem: m.IsSystem(), ScaleList: formatScaleList(m.ScaleValues),
 		Step: formatNumber(m.Step), Min: min, Max: max,
 		TargetMin: formatOptionalNumber(m.TargetMin), TargetMax: formatOptionalNumber(m.TargetMax),
+		DefaultValue: formatOptionalNumber(m.DefaultValue), HasDefault: m.DefaultValue != nil,
 		TargetLabel: targetLabel(m), Value: formatOptionalNumber(value), State: m.TargetState(value),
 		Integer: m.Integer(), Archived: m.Archived, ValueCount: m.ValueCount,
 		HasCustomMin: hasCustomMin, HasCustomMax: hasCustomMax,

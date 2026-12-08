@@ -52,10 +52,25 @@ func (p dayPage) DateEyebrow() string {
 	return strconv.Itoa(t.Year())
 }
 
-// DoneCount is the number of checked habits.
+// VisibleHabits returns the habits rendered on the Journée page: derived
+// habits are hidden there, because their value is computed server-side from
+// the linked measurement.
+func (p dayPage) VisibleHabits() []Habit {
+	out := make([]Habit, 0, len(p.Day.Habits))
+	for _, habit := range p.Day.Habits {
+		if habit.IsDerived() {
+			continue
+		}
+		out = append(out, habit)
+	}
+	return out
+}
+
+// DoneCount counts checked habits in the visible set (derived habits are
+// hidden on the Journée page).
 func (p dayPage) DoneCount() int {
 	count := 0
-	for _, habit := range p.Day.Habits {
+	for _, habit := range p.VisibleHabits() {
 		if habit.Done {
 			count++
 		}

@@ -25,6 +25,71 @@ type Habit struct {
 	ActiveFrom  string
 	ActiveUntil string
 	Done        bool
+	// DerivedMeasurementID links the habit to a numeric measurement. When set,
+	// SaveDay computes Done server-side from the measurement's stored value
+	// for that date instead of trusting the posted checkbox.
+	DerivedMeasurementID *int64
+	// DerivedOp is one of <, <=, >, >=, ==. Only meaningful when linked.
+	DerivedOp string
+	// DerivedThreshold is the right-hand side of the comparison. Only
+	// meaningful when linked.
+	DerivedThreshold *float64
+}
+
+// IsDerived reports whether the habit is linked to a measurement.
+func (h Habit) IsDerived() bool { return h.DerivedMeasurementID != nil }
+
+// LinkedMeasurementID returns the linked id or 0 when the habit is not
+// linked. Templates use it to pick the selected <option>.
+func (h Habit) LinkedMeasurementID() int64 {
+	if h.DerivedMeasurementID == nil {
+		return 0
+	}
+	return *h.DerivedMeasurementID
+}
+
+// DerivedOpLabel returns the French display form for the stored operator.
+func (h Habit) DerivedOpLabel() string {
+	switch h.DerivedOp {
+	case "<":
+		return "<"
+	case "<=":
+		return "≤"
+	case ">":
+		return ">"
+	case ">=":
+		return "≥"
+	case "==":
+		return "="
+	}
+	return ""
+}
+
+// DerivedThresholdDisplay returns the threshold rendered for HTML attributes.
+func (h Habit) DerivedThresholdDisplay() string {
+	if h.DerivedThreshold == nil {
+		return ""
+	}
+	return formatNumber(*h.DerivedThreshold)
+}
+
+// derivedOps lists the allowed comparison operators stored verbatim.
+var derivedOps = map[string]bool{"<": true, "<=": true, ">": true, ">=": true, "==": true}
+
+func evaluateDerived(op string, value, threshold float64) bool {
+	switch op {
+	case "<":
+		return value < threshold
+	case "<=":
+		return value <= threshold
+	case ">":
+		return value > threshold
+	case ">=":
+		return value >= threshold
+	case "==":
+		return value == threshold
+	}
+	return false
 }
 
 type Day struct {
@@ -142,14 +207,18 @@ CREATE TABLE IF NOT EXISTS push_deliveries (
 		return fmt.Errorf("migrate database: %w", err)
 	}
 	for _, migration := range []struct {
-		name string
-		sql  string
+		table, name, sql string
 	}{
-		{"sleep_minutes", "ALTER TABLE days ADD COLUMN sleep_minutes INTEGER CHECK (sleep_minutes IS NULL OR (sleep_minutes BETWEEN 0 AND 1440 AND sleep_minutes % 15 = 0))"},
-		{"coffee_count", "ALTER TABLE days ADD COLUMN coffee_count INTEGER CHECK (coffee_count IS NULL OR coffee_count BETWEEN 0 AND 20)"},
+		{"days", "sleep_minutes", "ALTER TABLE days ADD COLUMN sleep_minutes INTEGER CHECK (sleep_minutes IS NULL OR (sleep_minutes BETWEEN 0 AND 1440 AND sleep_minutes % 15 = 0))"},
+		{"days", "coffee_count", "ALTER TABLE days ADD COLUMN coffee_count INTEGER CHECK (coffee_count IS NULL OR coffee_count BETWEEN 0 AND 20)"},
+		// v0.8.0: habits can be derived from a numeric measurement with an
+		// operator and threshold. All three stay NULL for ordinary habits.
+		{"habits", "derived_measurement_id", "ALTER TABLE habits ADD COLUMN derived_measurement_id INTEGER REFERENCES measurements(id)"},
+		{"habits", "derived_op", "ALTER TABLE habits ADD COLUMN derived_op TEXT"},
+		{"habits", "derived_threshold", "ALTER TABLE habits ADD COLUMN derived_threshold REAL"},
 	} {
 		var exists int
-		if err := s.db.QueryRow("SELECT COUNT(*) FROM pragma_table_info('days') WHERE name = ?", migration.name).Scan(&exists); err != nil {
+		if err := s.db.QueryRow("SELECT COUNT(*) FROM pragma_table_info(?) WHERE name = ?", migration.table, migration.name).Scan(&exists); err != nil {
 			return fmt.Errorf("inspect database schema: %w", err)
 		}
 		if exists == 0 {
@@ -230,7 +299,8 @@ func (s *Store) Day(date string) (Day, error) {
 
 	rows, err := s.db.Query(`
 SELECT h.id, h.name, h.criterion, h.position, h.active_from,
-       COALESCE(h.active_until, ''), COALESCE(v.done, 0)
+       COALESCE(h.active_until, ''), COALESCE(v.done, 0),
+       h.derived_measurement_id, h.derived_op, h.derived_threshold
 FROM habits h
 LEFT JOIN habit_values v ON v.habit_id = h.id AND v.day_date = ?
 WHERE h.active_from <= ? AND (h.active_until IS NULL OR h.active_until >= ?)
@@ -241,8 +311,23 @@ ORDER BY h.position, h.id`, date, date, date)
 	defer rows.Close()
 	for rows.Next() {
 		var habit Habit
-		if err := rows.Scan(&habit.ID, &habit.Name, &habit.Criterion, &habit.Position, &habit.ActiveFrom, &habit.ActiveUntil, &habit.Done); err != nil {
+		var derivedID sql.NullInt64
+		var derivedOp sql.NullString
+		var derivedThreshold sql.NullFloat64
+		if err := rows.Scan(&habit.ID, &habit.Name, &habit.Criterion, &habit.Position, &habit.ActiveFrom, &habit.ActiveUntil, &habit.Done,
+			&derivedID, &derivedOp, &derivedThreshold); err != nil {
 			return day, err
+		}
+		if derivedID.Valid {
+			id := derivedID.Int64
+			habit.DerivedMeasurementID = &id
+		}
+		if derivedOp.Valid {
+			habit.DerivedOp = derivedOp.String
+		}
+		if derivedThreshold.Valid {
+			v := derivedThreshold.Float64
+			habit.DerivedThreshold = &v
 		}
 		day.Habits = append(day.Habits, habit)
 	}
@@ -291,7 +376,7 @@ func (s *Store) SaveDay(date, today string, rating *int, values map[int64]*float
 	defer tx.Rollback()
 
 	rows, err := tx.Query(`
-SELECT id FROM habits
+SELECT id, derived_measurement_id, derived_op, derived_threshold FROM habits
 WHERE active_from <= ? AND (active_until IS NULL OR active_until >= ?)
 ORDER BY position, id`, date, date)
 	if err != nil {
@@ -299,14 +384,28 @@ ORDER BY position, id`, date, date)
 	}
 	var activeIDs []int64
 	active := make(map[int64]bool)
+	derived := make(map[int64]Habit)
 	for rows.Next() {
 		var id int64
-		if err := rows.Scan(&id); err != nil {
+		var derivedID sql.NullInt64
+		var derivedOp sql.NullString
+		var derivedThreshold sql.NullFloat64
+		if err := rows.Scan(&id, &derivedID, &derivedOp, &derivedThreshold); err != nil {
 			rows.Close()
 			return err
 		}
 		activeIDs = append(activeIDs, id)
 		active[id] = true
+		if derivedID.Valid && derivedOp.Valid && derivedThreshold.Valid {
+			mid := derivedID.Int64
+			thr := derivedThreshold.Float64
+			derived[id] = Habit{
+				ID:                   id,
+				DerivedMeasurementID: &mid,
+				DerivedOp:            derivedOp.String,
+				DerivedThreshold:     &thr,
+			}
+		}
 	}
 	if err := rows.Close(); err != nil {
 		return err
@@ -315,6 +414,11 @@ ORDER BY position, id`, date, date)
 		if !active[id] {
 			return fmt.Errorf("habit %d is not active on %s", id, date)
 		}
+	}
+	// Posted checkboxes are ignored for derived habits: their done value is
+	// computed from the measurement after saveDayMeasurements has run.
+	for id := range derived {
+		delete(doneIDs, id)
 	}
 
 	var ratingValue any
@@ -354,9 +458,17 @@ ON CONFLICT(day_date, measurement_id) DO UPDATE SET value = excluded.value`,
 		return err
 	}
 	for _, id := range activeIDs {
+		done := doneIDs[id]
+		if link, ok := derived[id]; ok {
+			computed, err := computeDerivedDone(tx, date, link)
+			if err != nil {
+				return err
+			}
+			done = computed
+		}
 		if _, err := tx.Exec(
 			"INSERT INTO habit_values (day_date, habit_id, done) VALUES (?, ?, ?)",
-			date, id, doneIDs[id],
+			date, id, done,
 		); err != nil {
 			return err
 		}
@@ -364,9 +476,36 @@ ON CONFLICT(day_date, measurement_id) DO UPDATE SET value = excluded.value`,
 	return tx.Commit()
 }
 
+// computeDerivedDone reads the measurement's stored value for the given date
+// and returns whether the habit is considered done. When no value is stored,
+// it falls back to the measurement's default_value (which must exist,
+// because validateHabitDerivation enforces it at link time).
+func computeDerivedDone(tx *sql.Tx, date string, link Habit) (bool, error) {
+	var value sql.NullFloat64
+	if err := tx.QueryRow(`SELECT value FROM measurement_values
+WHERE measurement_id = ? AND day_date = ?`, *link.DerivedMeasurementID, date).Scan(&value); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return false, err
+	}
+	if !value.Valid {
+		var def sql.NullFloat64
+		if err := tx.QueryRow("SELECT default_value FROM measurements WHERE id = ?",
+			*link.DerivedMeasurementID).Scan(&def); err != nil {
+			return false, err
+		}
+		if !def.Valid {
+			// No stored value and no default: treat as 0 so the habit stays
+			// determinate. validateHabitDerivation should have prevented this.
+			return evaluateDerived(link.DerivedOp, 0, *link.DerivedThreshold), nil
+		}
+		value.Float64 = def.Float64
+	}
+	return evaluateDerived(link.DerivedOp, value.Float64, *link.DerivedThreshold), nil
+}
+
 func (s *Store) Habits() ([]Habit, error) {
 	rows, err := s.db.Query(`
-SELECT id, name, criterion, position, active_from, COALESCE(active_until, '')
+SELECT id, name, criterion, position, active_from, COALESCE(active_until, ''),
+       derived_measurement_id, derived_op, derived_threshold
 FROM habits ORDER BY position, id`)
 	if err != nil {
 		return nil, err
@@ -375,8 +514,23 @@ FROM habits ORDER BY position, id`)
 	var habits []Habit
 	for rows.Next() {
 		var habit Habit
-		if err := rows.Scan(&habit.ID, &habit.Name, &habit.Criterion, &habit.Position, &habit.ActiveFrom, &habit.ActiveUntil); err != nil {
+		var derivedID sql.NullInt64
+		var derivedOp sql.NullString
+		var derivedThreshold sql.NullFloat64
+		if err := rows.Scan(&habit.ID, &habit.Name, &habit.Criterion, &habit.Position, &habit.ActiveFrom, &habit.ActiveUntil,
+			&derivedID, &derivedOp, &derivedThreshold); err != nil {
 			return nil, err
+		}
+		if derivedID.Valid {
+			id := derivedID.Int64
+			habit.DerivedMeasurementID = &id
+		}
+		if derivedOp.Valid {
+			habit.DerivedOp = derivedOp.String
+		}
+		if derivedThreshold.Valid {
+			v := derivedThreshold.Float64
+			habit.DerivedThreshold = &v
 		}
 		habits = append(habits, habit)
 	}
@@ -386,6 +540,7 @@ FROM habits ORDER BY position, id`)
 func (s *Store) SaveHabit(habit Habit) error {
 	habit.Name = strings.TrimSpace(habit.Name)
 	habit.Criterion = strings.TrimSpace(habit.Criterion)
+	habit.DerivedOp = strings.TrimSpace(habit.DerivedOp)
 	if habit.Name == "" {
 		return errors.New("habit name is required")
 	}
@@ -396,6 +551,9 @@ func (s *Store) SaveHabit(habit Habit) error {
 		if !validISODate(habit.ActiveUntil) || habit.ActiveUntil < habit.ActiveFrom {
 			return errors.New("invalid active_until date")
 		}
+	}
+	if err := validateHabitDerivation(s.db, &habit); err != nil {
+		return err
 	}
 	// Keep current position when editing and position is 0 (not provided).
 	if habit.Position == 0 && habit.ID != 0 {
@@ -415,10 +573,22 @@ func (s *Store) SaveHabit(habit Habit) error {
 	if habit.ActiveUntil != "" {
 		activeUntil = habit.ActiveUntil
 	}
+	var (
+		derivedID        any
+		derivedOp        any
+		derivedThreshold any
+	)
+	if habit.DerivedMeasurementID != nil {
+		derivedID = *habit.DerivedMeasurementID
+		derivedOp = habit.DerivedOp
+		derivedThreshold = *habit.DerivedThreshold
+	}
 	if habit.ID == 0 {
 		_, err := s.db.Exec(`
-INSERT INTO habits (name, criterion, position, active_from, active_until)
-VALUES (?, ?, ?, ?, ?)`, habit.Name, habit.Criterion, habit.Position, habit.ActiveFrom, activeUntil)
+INSERT INTO habits (name, criterion, position, active_from, active_until,
+  derived_measurement_id, derived_op, derived_threshold)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, habit.Name, habit.Criterion, habit.Position, habit.ActiveFrom, activeUntil,
+			derivedID, derivedOp, derivedThreshold)
 		return err
 	}
 	tx, err := s.db.Begin()
@@ -438,8 +608,10 @@ WHERE habit_id = ? AND (day_date < ? OR (? IS NOT NULL AND day_date > ?))`,
 		return errors.New("la période exclut des données déjà enregistrées")
 	}
 	result, err := tx.Exec(`
-UPDATE habits SET name = ?, criterion = ?, position = ?, active_from = ?, active_until = ?
-WHERE id = ?`, habit.Name, habit.Criterion, habit.Position, habit.ActiveFrom, activeUntil, habit.ID)
+UPDATE habits SET name = ?, criterion = ?, position = ?, active_from = ?, active_until = ?,
+  derived_measurement_id = ?, derived_op = ?, derived_threshold = ?
+WHERE id = ?`, habit.Name, habit.Criterion, habit.Position, habit.ActiveFrom, activeUntil,
+		derivedID, derivedOp, derivedThreshold, habit.ID)
 	if err != nil {
 		return err
 	}
@@ -451,6 +623,51 @@ WHERE id = ?`, habit.Name, habit.Criterion, habit.Position, habit.ActiveFrom, ac
 		return sql.ErrNoRows
 	}
 	return tx.Commit()
+}
+
+// validateHabitDerivation accepts either all three derived_* fields empty
+// (ordinary habit) or all three set with a valid measurement reference.
+func validateHabitDerivation(db *sql.DB, habit *Habit) error {
+	has := habit.DerivedMeasurementID != nil
+	if !has && habit.DerivedOp == "" && habit.DerivedThreshold == nil {
+		return nil
+	}
+	if habit.DerivedMeasurementID == nil || habit.DerivedOp == "" || habit.DerivedThreshold == nil {
+		return errors.New("le lien à une mesure demande la mesure, l’opérateur et le seuil")
+	}
+	if !derivedOps[habit.DerivedOp] {
+		return errors.New("opérateur invalide")
+	}
+	if !finite(*habit.DerivedThreshold) {
+		return errors.New("seuil invalide")
+	}
+	var (
+		key          string
+		kind         string
+		archivedAt   sql.NullString
+		defaultValue sql.NullFloat64
+	)
+	err := db.QueryRow("SELECT key, kind, archived_at, default_value FROM measurements WHERE id = ?",
+		*habit.DerivedMeasurementID).Scan(&key, &kind, &archivedAt, &defaultValue)
+	if errors.Is(err, sql.ErrNoRows) {
+		return errors.New("mesure liée inconnue")
+	}
+	if err != nil {
+		return err
+	}
+	if isSystemMeasurement(key) {
+		return errors.New("cette mesure est gérée par Praxis et ne peut pas être liée")
+	}
+	if kind != KindNumeric {
+		return errors.New("seules les mesures numériques sont liables")
+	}
+	if archivedAt.Valid {
+		return errors.New("la mesure liée est archivée")
+	}
+	if !defaultValue.Valid {
+		return errors.New("la mesure liée doit avoir une valeur par défaut")
+	}
+	return nil
 }
 
 func (s *Store) ReorderHabits(ids []int64) error { return s.reorder("habits", ids) }
