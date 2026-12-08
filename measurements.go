@@ -302,6 +302,14 @@ func (s *Store) NumericMeasurements() ([]Measurement, error) {
 	return s.measurementsFiltered(KindNumeric)
 }
 
+// LinkableMeasurements returns every user-editable measurement (numeric or
+// scale) in display order. System rows are excluded. Callers still have to
+// filter out archived rows and rows without a default_value before offering
+// them as habit-link candidates.
+func (s *Store) LinkableMeasurements() ([]Measurement, error) {
+	return s.measurementsFiltered("")
+}
+
 // Scales returns user-editable scale definitions in display order. Numeric
 // rows and system rows are excluded.
 func (s *Store) Scales() ([]Measurement, error) {
@@ -817,8 +825,8 @@ func (m Measurement) validateDefinition() error {
 		if m.TargetMin != nil && m.TargetMax != nil && *m.TargetMin > *m.TargetMax {
 			return errors.New("l’objectif minimum dépasse l’objectif maximum")
 		}
-		if m.DefaultValue != nil {
-			return errors.New("la valeur par défaut n’est acceptée que pour les mesures numériques")
+		if m.DefaultValue != nil && !m.ValidValue(*m.DefaultValue) {
+			return errors.New("la valeur par défaut doit faire partie de la liste")
 		}
 		return nil
 	}

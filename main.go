@@ -731,10 +731,11 @@ func (a *App) habits(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// linkCandidates lists numeric non-archived non-system measurements that have
-// a default_value, because validateHabitDerivation requires one.
+// linkCandidates lists non-archived, non-system measurements (numeric or
+// scale) that have a default_value, because validateHabitDerivation requires
+// one.
 func (a *App) linkCandidates() ([]derivedCandidate, error) {
-	measurements, err := a.store.NumericMeasurements()
+	measurements, err := a.store.LinkableMeasurements()
 	if err != nil {
 		return nil, err
 	}
@@ -1013,7 +1014,7 @@ func (a *App) saveScale(w http.ResponseWriter, r *http.Request) {
 	for _, field := range []struct {
 		name     string
 		optional **float64
-	}{{"target_min", &m.TargetMin}, {"target_max", &m.TargetMax}} {
+	}{{"target_min", &m.TargetMin}, {"target_max", &m.TargetMax}, {"default_value", &m.DefaultValue}} {
 		value, err := parseDecimal(r.FormValue(field.name))
 		if err != nil {
 			http.Error(w, "nombre invalide: "+field.name, http.StatusBadRequest)

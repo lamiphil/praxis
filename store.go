@@ -658,8 +658,8 @@ func validateHabitDerivation(db *sql.DB, habit *Habit) error {
 	if isSystemMeasurement(key) {
 		return errors.New("cette mesure est gérée par Praxis et ne peut pas être liée")
 	}
-	if kind != KindNumeric {
-		return errors.New("seules les mesures numériques sont liables")
+	if kind != KindNumeric && kind != KindScale {
+		return errors.New("type de mesure non liéable")
 	}
 	if archivedAt.Valid {
 		return errors.New("la mesure liée est archivée")

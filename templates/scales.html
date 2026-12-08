@@ -100,4 +100,5 @@
 <p class="hint field-hint">Sépare les valeurs par des virgules (ex. <code>1, 2, 3, 5, 8, 13</code>). Si tu préfères une plage régulière, ouvre « Générer la liste à partir d’une plage » et laisse ce champ vide.</p>
 <label>Objectif min.<input name="target_min" value="{{.TargetMin}}" inputmode="decimal" placeholder="Aucun"></label>
 <label>Objectif max.<input name="target_max" value="{{.TargetMax}}" inputmode="decimal" placeholder="Aucun"></label>
+<label class="wide">Valeur par défaut<input name="default_value" value="{{.DefaultValue}}" inputmode="decimal" placeholder="Aucune"><small class="field-hint">Doit faire partie de la liste. Si présente, elle est enregistrée quand tu laisses le choix vide sur la Journée et sert aux habitudes liées à cette échelle.</small></label>
 {{end}}

@@ -367,8 +367,7 @@ func TestHabitDerivationValidation(t *testing.T) {
 	if err := store.SaveHabit(noDef); err == nil {
 		t.Fatal("expected measurement-without-default to fail")
 	}
-	// System measurement is rejected (note-journee is a scale, but also system).
-	// Scale measurement is rejected: find a scale.
+	// Scale measurement without default is rejected; with a default it works.
 	scale := Measurement{Name: "Humeur", Kind: KindScale, ScaleValues: []float64{1, 2, 3}}
 	if err := store.SaveMeasurement(scale); err != nil {
 		t.Fatal(err)
@@ -386,7 +385,21 @@ func TestHabitDerivationValidation(t *testing.T) {
 	scaleLink.DerivedOp = "=="
 	scaleLink.DerivedThreshold = floatPointer(1)
 	if err := store.SaveHabit(scaleLink); err == nil {
-		t.Fatal("expected scale link to fail")
+		t.Fatal("expected scale-without-default link to fail")
+	}
+	humeur.DefaultValue = floatPointer(1)
+	if err := store.SaveMeasurement(humeur); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.SaveHabit(scaleLink); err != nil {
+		t.Fatalf("expected scale-with-default link to succeed, got %v", err)
+	}
+	// Revert so later assertions in this test see the numeric link we create below.
+	scaleLink.DerivedMeasurementID = nil
+	scaleLink.DerivedOp = ""
+	scaleLink.DerivedThreshold = nil
+	if err := store.SaveHabit(scaleLink); err != nil {
+		t.Fatal(err)
 	}
 	// Valid link succeeds and round-trips.
 	ok := first
@@ -529,6 +542,75 @@ func TestDerivedOperators(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestHabitLinkedToScale(t *testing.T) {
+	store := testStore(t)
+	// Create a Fibonacci scale measurement with default 1.
+	scale := Measurement{Name: "Productivité", Kind: KindScale,
+		ScaleValues:  []float64{1, 2, 3, 5, 8, 13},
+		DefaultValue: floatPointer(1)}
+	if err := store.SaveMeasurement(scale); err != nil {
+		t.Fatalf("save scale: %v", err)
+	}
+	var prod Measurement
+	if scales, err := store.Scales(); err == nil {
+		for _, m := range scales {
+			if m.Name == "Productivité" {
+				prod = m
+			}
+		}
+	}
+	if prod.ID == 0 {
+		t.Fatal("scale not found")
+	}
+	// Default must be an allowed scale value.
+	offList := prod
+	offList.DefaultValue = floatPointer(4)
+	if err := store.SaveMeasurement(offList); err == nil {
+		t.Fatal("expected off-list default to fail")
+	}
+	// Link the first seeded habit to productivity: done when value >= 8.
+	day, _ := store.Day("2026-11-15")
+	habit := day.Habits[0]
+	habit.DerivedMeasurementID = &prod.ID
+	habit.DerivedOp = ">="
+	habit.DerivedThreshold = floatPointer(8)
+	if err := store.SaveHabit(habit); err != nil {
+		t.Fatalf("save linked habit: %v", err)
+	}
+	// Blank-day: default 1 applied, 1 >= 8 false.
+	if err := store.SaveDay("2026-11-15", "2026-11-15", nil, map[int64]*float64{}, nil); err != nil {
+		t.Fatal(err)
+	}
+	got, _ := store.Day("2026-11-15")
+	for _, h := range got.Habits {
+		if h.ID == habit.ID && h.Done {
+			t.Fatal("blank day with default 1 must not satisfy >= 8")
+		}
+	}
+	// Pick 13: 13 >= 8 true.
+	if err := store.SaveDay("2026-11-15", "2026-11-15", nil,
+		map[int64]*float64{prod.ID: floatPointer(13)}, nil); err != nil {
+		t.Fatal(err)
+	}
+	got, _ = store.Day("2026-11-15")
+	for _, h := range got.Habits {
+		if h.ID == habit.ID && !h.Done {
+			t.Fatal("productivity 13 must satisfy >= 8")
+		}
+	}
+	// Pick 5: 5 >= 8 false.
+	if err := store.SaveDay("2026-11-15", "2026-11-15", nil,
+		map[int64]*float64{prod.ID: floatPointer(5)}, nil); err != nil {
+		t.Fatal(err)
+	}
+	got, _ = store.Day("2026-11-15")
+	for _, h := range got.Habits {
+		if h.ID == habit.ID && h.Done {
+			t.Fatal("productivity 5 must not satisfy >= 8")
+		}
 	}
 }
 
