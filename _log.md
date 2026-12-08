@@ -1,5 +1,19 @@
 # Praxis - Log
 
+## 2026-12-08 - Habitudes dérivées d'une mesure (v0.8.0)
+
+**2026-12-08 | 11:30**
+
+Une habitude peut maintenant être liée à une mesure numérique avec un opérateur (`<`, `<=`, `>`, `>=`, `==`) et un seuil. L'habitude disparaît alors de la Journée; sa colonne `done` est calculée côté serveur dans `SaveDay` à partir de la valeur de la mesure pour la date. Une case à cocher `habit` postée pour une habitude liée est ignorée (défense en profondeur).
+
+- Migrations additives : `habits.derived_measurement_id|op|threshold` et `measurements.default_value`. Toutes NULL sur les lignes existantes, donc l'ancien comportement est préservé jusqu'à ce qu'un lien soit créé.
+- Valeur par défaut d'une mesure numérique : rendue comme `placeholder` sur l'input de Journée et écrite dans `measurement_values` quand le champ est laissé vide à l'enregistrement. Une mesure doit avoir une valeur par défaut pour être liable, ce qui garantit que l'habitude dérivée voit toujours une valeur déterminée.
+- Formulaires : `Habitudes` gagne un `<details>` « Lier à une mesure » par habitude (select mesure + op + seuil). `Mesures` gagne un champ `Valeur par défaut`. Les échelles rejettent une valeur par défaut (hors scope pour l'instant).
+- `Day.Habits` conserve toutes les habitudes actives; `dayPage.VisibleHabits()` filtre les dérivées côté vue; `DoneCount` compte sur l'ensemble visible. Pas d'impact CSV (l'`export.csv` conserve ses colonnes).
+- Validation `SaveHabit` : tous les champs dérivés présents ou tous absents; op dans l'ensemble autorisé; mesure numérique, non archivée, non système, avec valeur par défaut.
+- Tests `go test` : aller-retour de `default_value`, défaut hors bornes rejeté, blanc stocke le défaut, blanc sans défaut nettoie, validation dérivée (partielle / op invalide / sans défaut / scale / système), case postée ignorée, les cinq opérateurs. Playwright phone-viewport : création mesure → lien d'habitude → habitude cachée sur Journée → placeholder `0` → save → CSV marque l'habitude réussie.
+- Rollback : épingler `0.7.2`. Les colonnes dérivées sont ignorées et `default_value` cesse d'être lue, donc un champ vide redevient « inconnu ». Les données écrites par `0.8.0` restent lisibles.
+
 ## 2026-12-02 - Message d'erreur explicite sur /scales (v0.7.2)
 
 **2026-12-02 | 11:25**
