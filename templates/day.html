@@ -15,6 +15,7 @@
         <h1 class="day-title">{{.DateLabel}}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></h1>
         <input class="date-input" aria-label="Choisir une autre date" type="date" name="date" value="{{.Day.Date}}" max="{{.Today}}">
         <noscript><button type="submit">Voir</button></noscript>
+        {{if ne .Day.Date .Today}}<a class="today-pill" href="/day"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg>Aujourd’hui</a>{{end}}
       </form>
       {{if .CanGoNext}}<a class="icon-button" href="/day?date={{.Next}}" aria-label="Journée suivante"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></a>{{else}}<span class="icon-button disabled" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></svg></span>{{end}}
     </header>
