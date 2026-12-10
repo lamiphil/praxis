@@ -183,3 +183,99 @@ func (a *App) apiSaveDay(w http.ResponseWriter, r *http.Request) {
 	}
 	w.WriteHeader(http.StatusNoContent)
 }
+
+// formAction is the body of a POST handler, shared by the HTML pages and the
+// JSON API. Every returned error is a client error.
+type formAction func(r *http.Request) error
+
+// htmlForm adapts an action for the HTML pages: 400 text or 303 to back.
+func htmlForm(action formAction, back string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if err := action(r); err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		http.Redirect(w, r, back, http.StatusSeeOther)
+	}
+}
+
+// apiForm adapts an action for the JSON API: 400 JSON error or 204.
+func apiForm(action formAction) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if err := action(r); err != nil {
+			writeJSONError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	}
+}
+
+func (a *App) apiCalendar(w http.ResponseWriter, r *http.Request) {
+	page, status, err := a.buildCalendar(r.URL.Query().Get("month"))
+	if err != nil {
+		a.serverError(w, err)
+		return
+	}
+	if status != 0 {
+		writeJSONError(w, status, "mois invalide")
+		return
+	}
+	writeJSON(w, http.StatusOK, page)
+}
+
+type apiTrendsResponse struct {
+	trendsPage
+	Data trendData `json:"data"`
+}
+
+func (a *App) apiTrends(w http.ResponseWriter, r *http.Request) {
+	page, data, err := a.buildTrends(r.URL.Query().Get("range"), r.URL.Query().Get("archived") == "1")
+	if err != nil {
+		a.serverError(w, err)
+		return
+	}
+	if page.Summaries == nil {
+		page.Summaries = []trendSummary{}
+	}
+	if data.Measurements == nil {
+		data.Measurements = []trendMeasurement{}
+	}
+	writeJSON(w, http.StatusOK, apiTrendsResponse{trendsPage: page, Data: data})
+}
+
+func (a *App) apiSettings(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, http.StatusOK, settingsPage{PushAvailable: a.pushConfigured(), VAPIDPublicKey: a.vapidPublicKey})
+}
+
+func (a *App) apiHabits(w http.ResponseWriter, _ *http.Request) {
+	page, err := a.buildHabits()
+	if err != nil {
+		a.serverError(w, err)
+		return
+	}
+	if page.Habits == nil {
+		page.Habits = []Habit{}
+	}
+	if page.LinkCandidates == nil {
+		page.LinkCandidates = []derivedCandidate{}
+	}
+	writeJSON(w, http.StatusOK, page)
+}
+
+func (a *App) apiMeasurements(w http.ResponseWriter, _ *http.Request) {
+	page, err := a.buildMeasurements()
+	if err != nil {
+		a.serverError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, page)
+}
+
+func (a *App) apiScales(w http.ResponseWriter, _ *http.Request) {
+	page, err := a.buildScales()
+	if err != nil {
+		a.serverError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, page)
+}

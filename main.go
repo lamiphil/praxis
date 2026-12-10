@@ -63,93 +63,96 @@ type dayPage struct {
 
 // measurementView carries preformatted strings so templates need no helpers.
 type measurementView struct {
-	ID            int64
-	Key           string
-	Name          string
-	Unit          string
-	Hint          string
-	Kind          string
-	Scale         []scaleOption
-	ScaleList     string
-	IsScale       bool
-	IsSystem      bool
-	Step          string
-	Min           string
-	Max           string
-	TargetMin     string
-	TargetMax     string
-	TargetLabel   string
-	DefaultValue  string
-	HasDefault    bool
-	Value         string
-	State         string
-	Integer       bool
-	Archived      bool
-	ValueCount    int
-	Steps         []stepOption
-	HasCustomMin  bool
-	HasCustomMax  bool
+	ID           int64         `json:"id"`
+	Key          string        `json:"key"`
+	Name         string        `json:"name"`
+	Unit         string        `json:"unit"`
+	Hint         string        `json:"hint"`
+	Kind         string        `json:"kind"`
+	Scale        []scaleOption `json:"scale"`
+	ScaleList    string        `json:"scaleList"`
+	IsScale      bool          `json:"isScale"`
+	IsSystem     bool          `json:"isSystem"`
+	Step         string        `json:"step"`
+	Min          string        `json:"min"`
+	Max          string        `json:"max"`
+	TargetMin    string        `json:"targetMin"`
+	TargetMax    string        `json:"targetMax"`
+	TargetLabel  string        `json:"targetLabel"`
+	DefaultValue string        `json:"defaultValue"`
+	HasDefault   bool          `json:"hasDefault"`
+	Value        string        `json:"value"`
+	State        string        `json:"state"`
+	Integer      bool          `json:"integer"`
+	Archived     bool          `json:"archived"`
+	ValueCount   int           `json:"valueCount"`
+	Steps        []stepOption  `json:"steps"`
+	HasCustomMin bool          `json:"hasCustomMin"`
+	HasCustomMax bool          `json:"hasCustomMax"`
 }
 
 // scaleOption is one tap target on the Journée scale measurement input.
 type scaleOption struct {
-	Value    string
-	Label    string
-	Selected bool
+	Value    string `json:"value"`
+	Label    string `json:"label"`
+	Selected bool   `json:"selected"`
 }
 
 type stepOption struct {
-	Value    string
-	Label    string
-	Selected bool
+	Value    string `json:"value"`
+	Label    string `json:"label"`
+	Selected bool   `json:"selected"`
 }
 
 type measurementsPage struct {
-	Measurements []measurementView
-	New          measurementView
+	Measurements []measurementView `json:"measurements"`
+	New          measurementView   `json:"new"`
 }
 
 type scalesPage struct {
-	Scales  []measurementView
-	System  []measurementView
-	New     measurementView
+	Scales []measurementView `json:"scales"`
+	System []measurementView `json:"system"`
+	New    measurementView   `json:"new"`
 }
 
 type calendarCell struct {
-	Day    int
-	Date   string
-	Status string
-	Future bool
-	Today  bool
+	AriaLabel string `json:"label,omitempty"`
+	Day       int    `json:"day"`
+	Date      string `json:"date"`
+	Status    string `json:"status"`
+	Future    bool   `json:"future"`
+	Today     bool   `json:"today"`
 }
 
 type calendarPage struct {
-	MonthLabel string
-	Previous   string
-	Next       string
-	Cells      []calendarCell
+	Month      string         `json:"month"`
+	CanGoNext  bool           `json:"canGoNext"`
+	MonthLabel string         `json:"monthLabel"`
+	Previous   string         `json:"previous"`
+	Next       string         `json:"next"`
+	Cells      []calendarCell `json:"cells"`
 }
 
 type habitsPage struct {
-	Habits         []Habit
-	Today          string
-	NextPosition   int
-	LinkCandidates []derivedCandidate
-	DerivedOps     []derivedOpOption
+	Habits         []Habit            `json:"habits"`
+	Today          string             `json:"today"`
+	NextPosition   int                `json:"nextPosition"`
+	LinkCandidates []derivedCandidate `json:"linkCandidates"`
+	DerivedOps     []derivedOpOption  `json:"derivedOps"`
 }
 
 // derivedCandidate is a numeric non-archived non-system measurement the
 // Habitudes form can link to.
 type derivedCandidate struct {
-	ID    int64
-	Name  string
-	Unit  string
-	Label string
+	ID    int64  `json:"id"`
+	Name  string `json:"name"`
+	Unit  string `json:"unit"`
+	Label string `json:"label"`
 }
 
 type derivedOpOption struct {
-	Value string
-	Label string
+	Value string `json:"value"`
+	Label string `json:"label"`
 }
 
 type trendMeasurement struct {
@@ -180,34 +183,34 @@ type trendData struct {
 }
 
 type trendSummary struct {
-	Key         string
-	Name        string
-	Average     string
-	Days        int
-	TargetLabel string
-	Archived    bool
-	ArchivedOn  string
+	Key         string `json:"key"`
+	Name        string `json:"name"`
+	Average     string `json:"average"`
+	Days        int    `json:"days"`
+	TargetLabel string `json:"targetLabel"`
+	Archived    bool   `json:"archived"`
+	ArchivedOn  string `json:"archivedOn"`
 }
 
 type trendRange struct {
-	Days    int
-	Current bool
-	Href    string
+	Days    int    `json:"days"`
+	Current bool   `json:"current"`
+	Href    string `json:"-"`
 }
 
 type trendsPage struct {
-	Data         template.JS
-	Summaries    []trendSummary
-	Rating       *trendSummary
-	Range        int
-	ShowArchived bool
-	Ranges       []trendRange
-	ArchivedHref string
+	Data         template.JS    `json:"-"`
+	Summaries    []trendSummary `json:"summaries"`
+	Rating       *trendSummary  `json:"rating"`
+	Range        int            `json:"range"`
+	ShowArchived bool           `json:"showArchived"`
+	Ranges       []trendRange   `json:"ranges"`
+	ArchivedHref string         `json:"-"`
 }
 
 type settingsPage struct {
-	PushAvailable  bool
-	VAPIDPublicKey string
+	PushAvailable  bool   `json:"pushAvailable"`
+	VAPIDPublicKey string `json:"vapidPublicKey"`
 }
 
 type pushRequest struct {
@@ -334,24 +337,40 @@ func (a *App) routes() (*http.ServeMux, error) {
 	mux.HandleFunc("GET /app/", a.auth(a.spaShell))
 	mux.HandleFunc("GET /api/day", a.apiAuth(a.apiDay))
 	mux.HandleFunc("POST /api/day", a.apiAuth(a.apiSaveDay))
+	mux.HandleFunc("GET /api/calendar", a.apiAuth(a.apiCalendar))
+	mux.HandleFunc("GET /api/trends", a.apiAuth(a.apiTrends))
+	mux.HandleFunc("GET /api/settings", a.apiAuth(a.apiSettings))
+	mux.HandleFunc("GET /api/habits", a.apiAuth(a.apiHabits))
+	mux.HandleFunc("POST /api/habits", a.apiAuth(apiForm(a.saveHabitAction)))
+	mux.HandleFunc("POST /api/habits/reorder", a.apiAuth(apiForm(a.reorderHabitsAction)))
+	mux.HandleFunc("POST /api/habits/archive", a.apiAuth(apiForm(a.archiveHabitAction)))
+	mux.HandleFunc("POST /api/habits/reactivate", a.apiAuth(apiForm(a.reactivateHabitAction)))
+	mux.HandleFunc("GET /api/measurements", a.apiAuth(a.apiMeasurements))
+	mux.HandleFunc("POST /api/measurements", a.apiAuth(apiForm(a.saveMeasurementAction)))
+	mux.HandleFunc("POST /api/measurements/delete", a.apiAuth(apiForm(a.deleteMeasurementAction)))
+	mux.HandleFunc("POST /api/measurements/reorder", a.apiAuth(apiForm(a.reorderMeasurementsAction)))
+	mux.HandleFunc("GET /api/scales", a.apiAuth(a.apiScales))
+	mux.HandleFunc("POST /api/scales", a.apiAuth(apiForm(a.saveScaleAction)))
+	mux.HandleFunc("POST /api/scales/delete", a.apiAuth(apiForm(a.deleteMeasurementAction)))
+	mux.HandleFunc("POST /api/scales/reorder", a.apiAuth(apiForm(a.reorderMeasurementsAction)))
 	mux.HandleFunc("GET /calendar", a.auth(a.calendar))
 	mux.HandleFunc("GET /trends", a.auth(a.trends))
 	mux.HandleFunc("GET /settings", a.auth(a.settings))
 	mux.HandleFunc("POST /push/subscribe", a.auth(a.subscribePush))
 	mux.HandleFunc("POST /push/unsubscribe", a.auth(a.unsubscribePush))
 	mux.HandleFunc("GET /habits", a.auth(a.habits))
-	mux.HandleFunc("POST /habits", a.auth(a.saveHabit))
-	mux.HandleFunc("POST /habits/reorder", a.auth(a.reorderHabits))
-	mux.HandleFunc("POST /habits/archive", a.auth(a.archiveHabit))
-	mux.HandleFunc("POST /habits/reactivate", a.auth(a.reactivateHabit))
+	mux.HandleFunc("POST /habits", a.auth(htmlForm(a.saveHabitAction, "/habits")))
+	mux.HandleFunc("POST /habits/reorder", a.auth(htmlForm(a.reorderHabitsAction, "/habits")))
+	mux.HandleFunc("POST /habits/archive", a.auth(htmlForm(a.archiveHabitAction, "/habits")))
+	mux.HandleFunc("POST /habits/reactivate", a.auth(htmlForm(a.reactivateHabitAction, "/habits")))
 	mux.HandleFunc("GET /measurements", a.auth(a.measurements))
-	mux.HandleFunc("POST /measurements", a.auth(a.saveMeasurement))
-	mux.HandleFunc("POST /measurements/delete", a.auth(a.deleteMeasurement))
-	mux.HandleFunc("POST /measurements/reorder", a.auth(a.reorderMeasurements))
+	mux.HandleFunc("POST /measurements", a.auth(htmlForm(a.saveMeasurementAction, "/measurements")))
+	mux.HandleFunc("POST /measurements/delete", a.auth(htmlForm(a.deleteMeasurementAction, "/measurements")))
+	mux.HandleFunc("POST /measurements/reorder", a.auth(htmlForm(a.reorderMeasurementsAction, "/measurements")))
 	mux.HandleFunc("GET /scales", a.auth(a.scales))
-	mux.HandleFunc("POST /scales", a.auth(a.saveScale))
-	mux.HandleFunc("POST /scales/delete", a.auth(a.deleteScale))
-	mux.HandleFunc("POST /scales/reorder", a.auth(a.reorderScales))
+	mux.HandleFunc("POST /scales", a.auth(htmlForm(a.saveScaleAction, "/scales")))
+	mux.HandleFunc("POST /scales/delete", a.auth(htmlForm(a.deleteMeasurementAction, "/scales")))
+	mux.HandleFunc("POST /scales/reorder", a.auth(htmlForm(a.reorderMeasurementsAction, "/scales")))
 	mux.HandleFunc("GET /export.csv", a.auth(a.exportCSV))
 	mux.HandleFunc("GET /measurements.csv", a.auth(a.exportMeasurementsCSV))
 	return mux, nil
@@ -521,21 +540,33 @@ func (a *App) saveDayForm(r *http.Request) (string, error) {
 }
 
 func (a *App) calendar(w http.ResponseWriter, r *http.Request) {
+	page, status, err := a.buildCalendar(r.URL.Query().Get("month"))
+	if err != nil {
+		a.serverError(w, err)
+		return
+	}
+	if status != 0 {
+		http.Error(w, "mois invalide", status)
+		return
+	}
+	a.render(w, "calendar.html", page)
+}
+
+// buildCalendar loads one month (YYYY-MM, default current). A non-zero status
+// means the month is invalid.
+func (a *App) buildCalendar(month string) (calendarPage, int, error) {
 	today := a.today()
-	month := r.URL.Query().Get("month")
 	if month == "" {
 		month = today[:7]
 	}
 	first, err := time.ParseInLocation("2006-01-02", month+"-01", a.location)
-	if err != nil {
-		http.Error(w, "mois invalide", http.StatusBadRequest)
-		return
+	if err != nil || len(month) != 7 {
+		return calendarPage{}, http.StatusBadRequest, nil
 	}
 	last := first.AddDate(0, 1, -1)
 	statuses, err := a.store.DayStatuses(first.Format("2006-01-02"), last.Format("2006-01-02"))
 	if err != nil {
-		a.serverError(w, err)
-		return
+		return calendarPage{}, 0, err
 	}
 
 	offset := (int(first.Weekday()) + 6) % 7
@@ -557,28 +588,51 @@ func (a *App) calendar(w http.ResponseWriter, r *http.Request) {
 		cells = append(cells, calendarCell{})
 	}
 	months := [...]string{"janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"}
-	a.render(w, "calendar.html", calendarPage{
+	for i := range cells {
+		if cells[i].Date != "" {
+			cells[i].AriaLabel = cells[i].Label()
+		}
+	}
+	return calendarPage{
+		Month:      first.Format("2006-01"),
 		MonthLabel: months[first.Month()-1] + " " + strconv.Itoa(first.Year()),
 		Previous:   first.AddDate(0, -1, 0).Format("2006-01"),
 		Next:       first.AddDate(0, 1, 0).Format("2006-01"),
+		CanGoNext:  first.AddDate(0, 1, 0).Format("2006-01") <= today[:7],
 		Cells:      cells,
-	})
+	}, 0, nil
 }
 
 func (a *App) trends(w http.ResponseWriter, r *http.Request) {
-	today, err := time.ParseInLocation("2006-01-02", a.today(), a.location)
+	page, data, err := a.buildTrends(r.URL.Query().Get("range"), r.URL.Query().Get("archived") == "1")
 	if err != nil {
 		a.serverError(w, err)
 		return
 	}
+	encoded, err := json.Marshal(data)
+	if err != nil {
+		a.serverError(w, err)
+		return
+	}
+	// json.Marshal escapes <, > and &, so user-defined names cannot close the script element.
+	page.Data = template.JS(encoded)
+	a.render(w, "trends.html", page)
+}
+
+// buildTrends computes the Tendances summaries and chart series. Unknown
+// ranges fall back to 30 days.
+func (a *App) buildTrends(rangeParam string, showArchived bool) (trendsPage, trendData, error) {
+	today, err := time.ParseInLocation("2006-01-02", a.today(), a.location)
+	if err != nil {
+		return trendsPage{}, trendData{}, err
+	}
 	rangeDays := 30
-	switch r.URL.Query().Get("range") {
+	switch rangeParam {
 	case "7":
 		rangeDays = 7
 	case "90":
 		rangeDays = 90
 	}
-	showArchived := r.URL.Query().Get("archived") == "1"
 	from := today.AddDate(0, 0, -(rangeDays - 1))
 	fromISO := from.Format("2006-01-02")
 	todayISO := today.Format("2006-01-02")
@@ -590,8 +644,7 @@ func (a *App) trends(w http.ResponseWriter, r *http.Request) {
 		measurements, err = a.store.ActiveMeasurements()
 	}
 	if err != nil {
-		a.serverError(w, err)
-		return
+		return trendsPage{}, trendData{}, err
 	}
 	var values []MeasurementValue
 	if showArchived {
@@ -600,13 +653,11 @@ func (a *App) trends(w http.ResponseWriter, r *http.Request) {
 		values, err = a.store.MeasurementValues(fromISO, todayISO)
 	}
 	if err != nil {
-		a.serverError(w, err)
-		return
+		return trendsPage{}, trendData{}, err
 	}
 	ratings, err := a.store.RatingTrend(fromISO, todayISO)
 	if err != nil {
-		a.serverError(w, err)
-		return
+		return trendsPage{}, trendData{}, err
 	}
 
 	data := trendData{Dates: make([]string, rangeDays)}
@@ -624,8 +675,7 @@ func (a *App) trends(w http.ResponseWriter, r *http.Request) {
 	}
 	archiveDates, err := a.store.ArchivedMeasurementDates(archivedIDs)
 	if err != nil {
-		a.serverError(w, err)
-		return
+		return trendsPage{}, trendData{}, err
 	}
 	series := make(map[int64]*trendMeasurement, len(measurements))
 	for _, m := range measurements {
@@ -708,14 +758,7 @@ func (a *App) trends(w http.ResponseWriter, r *http.Request) {
 		page.ArchivedHref += "&archived=1"
 	}
 
-	encoded, err := json.Marshal(data)
-	if err != nil {
-		a.serverError(w, err)
-		return
-	}
-	// json.Marshal escapes <, > and &, so user-defined names cannot close the script element.
-	page.Data = template.JS(encoded)
-	a.render(w, "trends.html", page)
+	return page, data, nil
 }
 
 func (a *App) settings(w http.ResponseWriter, _ *http.Request) {
@@ -725,18 +768,25 @@ func (a *App) settings(w http.ResponseWriter, _ *http.Request) {
 	})
 }
 
-func (a *App) habits(w http.ResponseWriter, r *http.Request) {
-	habits, err := a.store.Habits()
+func (a *App) habits(w http.ResponseWriter, _ *http.Request) {
+	page, err := a.buildHabits()
 	if err != nil {
 		a.serverError(w, err)
 		return
+	}
+	a.render(w, "habits.html", page)
+}
+
+func (a *App) buildHabits() (habitsPage, error) {
+	habits, err := a.store.Habits()
+	if err != nil {
+		return habitsPage{}, err
 	}
 	candidates, err := a.linkCandidates()
 	if err != nil {
-		a.serverError(w, err)
-		return
+		return habitsPage{}, err
 	}
-	a.render(w, "habits.html", habitsPage{
+	return habitsPage{
 		Habits:         habits,
 		Today:          a.today(),
 		NextPosition:   len(habits) + 1,
@@ -748,7 +798,7 @@ func (a *App) habits(w http.ResponseWriter, r *http.Request) {
 			{Value: ">=", Label: "≥"},
 			{Value: ">", Label: ">"},
 		},
-	})
+	}, nil
 }
 
 // linkCandidates lists non-archived, non-system measurements (numeric or
@@ -773,15 +823,13 @@ func (a *App) linkCandidates() ([]derivedCandidate, error) {
 	return out, nil
 }
 
-func (a *App) saveHabit(w http.ResponseWriter, r *http.Request) {
+func (a *App) saveHabitAction(r *http.Request) error {
 	if err := r.ParseForm(); err != nil {
-		http.Error(w, "requête invalide", http.StatusBadRequest)
-		return
+		return errors.New("requête invalide")
 	}
 	id, err := optionalInt64(r.FormValue("id"))
 	if err != nil {
-		http.Error(w, "identifiant invalide", http.StatusBadRequest)
-		return
+		return errors.New("identifiant invalide")
 	}
 	// Position: when editing (id is set) and position is not provided,
 	// pass 0 as a marker to SaveHabit to keep the current position.
@@ -790,8 +838,7 @@ func (a *App) saveHabit(w http.ResponseWriter, r *http.Request) {
 	if positionStr != "" {
 		p, err := strconv.Atoi(positionStr)
 		if err != nil {
-			http.Error(w, "ordre invalide", http.StatusBadRequest)
-			return
+			return errors.New("ordre invalide")
 		}
 		position = p
 	}
@@ -807,14 +854,12 @@ func (a *App) saveHabit(w http.ResponseWriter, r *http.Request) {
 	if raw := strings.TrimSpace(r.FormValue("derived_measurement_id")); raw != "" {
 		mid, err := strconv.ParseInt(raw, 10, 64)
 		if err != nil || mid <= 0 {
-			http.Error(w, "mesure liée invalide", http.StatusBadRequest)
-			return
+			return errors.New("mesure liée invalide")
 		}
 		habit.DerivedMeasurementID = &mid
 	}
 	if threshold, err := parseDecimal(r.FormValue("derived_threshold")); err != nil {
-		http.Error(w, "seuil invalide", http.StatusBadRequest)
-		return
+		return errors.New("seuil invalide")
 	} else if threshold != nil {
 		habit.DerivedThreshold = threshold
 	}
@@ -825,71 +870,78 @@ func (a *App) saveHabit(w http.ResponseWriter, r *http.Request) {
 		habit.DerivedThreshold = nil
 	}
 	if err := a.store.SaveHabit(habit); err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
-		return
+		return err
 	}
-	http.Redirect(w, r, "/habits", http.StatusSeeOther)
+	return nil
 }
 
-func (a *App) archiveHabit(w http.ResponseWriter, r *http.Request) {
+func (a *App) archiveHabitAction(r *http.Request) error {
 	id, err := strconv.ParseInt(r.FormValue("id"), 10, 64)
 	if err != nil || id <= 0 {
-		http.Error(w, "id manquant", http.StatusBadRequest)
-		return
+		return errors.New("id manquant")
 	}
 	if err := a.store.ArchiveHabit(id, a.today()); err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
-		return
+		return err
 	}
-	http.Redirect(w, r, "/habits", http.StatusSeeOther)
+	return nil
 }
 
-func (a *App) reactivateHabit(w http.ResponseWriter, r *http.Request) {
+func (a *App) reactivateHabitAction(r *http.Request) error {
 	id, err := strconv.ParseInt(r.FormValue("id"), 10, 64)
 	if err != nil || id <= 0 {
-		http.Error(w, "id manquant", http.StatusBadRequest)
-		return
+		return errors.New("id manquant")
 	}
 	if err := a.store.ReactivateHabit(id); err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
-		return
+		return err
 	}
-	http.Redirect(w, r, "/habits", http.StatusSeeOther)
+	return nil
 }
 
-func (a *App) reorderHabits(w http.ResponseWriter, r *http.Request) {
-	ids, ok := parseOrder(w, r)
-	if !ok {
-		return
+func (a *App) reorderHabitsAction(r *http.Request) error {
+	ids, err := parseOrder(r)
+	if err != nil {
+		return err
 	}
-	if err := a.store.ReorderHabits(ids); err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
-		return
-	}
-	http.Redirect(w, r, "/habits", http.StatusSeeOther)
+	return a.store.ReorderHabits(ids)
 }
 
 func (a *App) measurements(w http.ResponseWriter, _ *http.Request) {
-	measurements, err := a.store.NumericMeasurements()
+	page, err := a.buildMeasurements()
 	if err != nil {
 		a.serverError(w, err)
 		return
+	}
+	a.render(w, "measurements.html", page)
+}
+
+func (a *App) buildMeasurements() (measurementsPage, error) {
+	measurements, err := a.store.NumericMeasurements()
+	if err != nil {
+		return measurementsPage{}, err
 	}
 	views := make([]measurementView, 0, len(measurements))
 	for _, m := range measurements {
 		views = append(views, newMeasurementView(m, nil))
 	}
-	a.render(w, "measurements.html", measurementsPage{
+	return measurementsPage{
 		Measurements: views,
 		New:          newMeasurementView(Measurement{Kind: KindNumeric, Step: 1, Min: defaultNumericMin, Max: defaultNumericMax}, nil),
-	})
+	}, nil
 }
 
 func (a *App) scales(w http.ResponseWriter, _ *http.Request) {
-	scales, err := a.store.Scales()
+	page, err := a.buildScales()
 	if err != nil {
 		a.serverError(w, err)
 		return
+	}
+	a.render(w, "scales.html", page)
+}
+
+func (a *App) buildScales() (scalesPage, error) {
+	scales, err := a.store.Scales()
+	if err != nil {
+		return scalesPage{}, err
 	}
 	views := make([]measurementView, 0, len(scales))
 	for _, m := range scales {
@@ -897,31 +949,28 @@ func (a *App) scales(w http.ResponseWriter, _ *http.Request) {
 	}
 	system, err := a.store.SystemScales()
 	if err != nil {
-		a.serverError(w, err)
-		return
+		return scalesPage{}, err
 	}
 	systemViews := make([]measurementView, 0, len(system))
 	for _, m := range system {
 		systemViews = append(systemViews, newMeasurementView(m, nil))
 	}
-	a.render(w, "scales.html", scalesPage{
+	return scalesPage{
 		Scales: views,
 		System: systemViews,
 		New:    newMeasurementView(Measurement{Kind: KindScale, Step: 1}, nil),
-	})
+	}, nil
 }
 
 // saveMeasurement handles the numeric Mesures form. Min/Max are optional
 // (default to 0 / 1 000 000); Step, Name are required.
-func (a *App) saveMeasurement(w http.ResponseWriter, r *http.Request) {
+func (a *App) saveMeasurementAction(r *http.Request) error {
 	if err := r.ParseForm(); err != nil {
-		http.Error(w, "requête invalide", http.StatusBadRequest)
-		return
+		return errors.New("requête invalide")
 	}
 	id, err := optionalInt64(r.FormValue("id"))
 	if err != nil {
-		http.Error(w, "identifiant invalide", http.StatusBadRequest)
-		return
+		return errors.New("identifiant invalide")
 	}
 	m := Measurement{
 		ID:       id,
@@ -933,19 +982,16 @@ func (a *App) saveMeasurement(w http.ResponseWriter, r *http.Request) {
 	}
 	step, err := parseDecimal(r.FormValue("step"))
 	if err != nil || step == nil {
-		http.Error(w, "précision invalide", http.StatusBadRequest)
-		return
+		return errors.New("précision invalide")
 	}
 	m.Step = *step
 	minVal, err := parseDecimal(r.FormValue("min"))
 	if err != nil {
-		http.Error(w, "minimum invalide", http.StatusBadRequest)
-		return
+		return errors.New("minimum invalide")
 	}
 	maxVal, err := parseDecimal(r.FormValue("max"))
 	if err != nil {
-		http.Error(w, "maximum invalide", http.StatusBadRequest)
-		return
+		return errors.New("maximum invalide")
 	}
 	if minVal != nil {
 		m.Min = *minVal
@@ -963,30 +1009,26 @@ func (a *App) saveMeasurement(w http.ResponseWriter, r *http.Request) {
 	}{{"target_min", &m.TargetMin}, {"target_max", &m.TargetMax}, {"default_value", &m.DefaultValue}} {
 		value, err := parseDecimal(r.FormValue(field.name))
 		if err != nil {
-			http.Error(w, "nombre invalide: "+field.name, http.StatusBadRequest)
-			return
+			return errors.New("nombre invalide: " + field.name)
 		}
 		*field.optional = value
 	}
 	if err := a.store.SaveMeasurement(m); err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
-		return
+		return err
 	}
-	http.Redirect(w, r, "/measurements", http.StatusSeeOther)
+	return nil
 }
 
 // saveScale handles the Échelles form. Values can be entered as an explicit
 // list (scale_values) or as a Min/Pas/Max shorthand that the server expands to
 // the explicit list before saving.
-func (a *App) saveScale(w http.ResponseWriter, r *http.Request) {
+func (a *App) saveScaleAction(r *http.Request) error {
 	if err := r.ParseForm(); err != nil {
-		http.Error(w, "requête invalide", http.StatusBadRequest)
-		return
+		return errors.New("requête invalide")
 	}
 	id, err := optionalInt64(r.FormValue("id"))
 	if err != nil {
-		http.Error(w, "identifiant invalide", http.StatusBadRequest)
-		return
+		return errors.New("identifiant invalide")
 	}
 	m := Measurement{
 		ID:       id,
@@ -997,36 +1039,30 @@ func (a *App) saveScale(w http.ResponseWriter, r *http.Request) {
 	}
 	values, err := parseScaleList(r.FormValue("scale_values"))
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
-		return
+		return err
 	}
 	if len(values) == 0 {
 		rawMin := strings.TrimSpace(r.FormValue("range_min"))
 		rawStep := strings.TrimSpace(r.FormValue("range_step"))
 		rawMax := strings.TrimSpace(r.FormValue("range_max"))
 		if rawMin == "" && rawStep == "" && rawMax == "" {
-			http.Error(w, "remplis « Valeurs » (ex. 1, 2, 3, 5, 8, 13), ou ouvre « Générer la liste à partir d’une plage » et saisis Minimum, Pas et Maximum.", http.StatusBadRequest)
-			return
+			return errors.New("remplis « Valeurs » (ex. 1, 2, 3, 5, 8, 13), ou ouvre « Générer la liste à partir d’une plage » et saisis Minimum, Pas et Maximum.")
 		}
 		rangeMin, err := parseDecimal(rawMin)
 		if err != nil || rangeMin == nil {
-			http.Error(w, "minimum de la plage invalide", http.StatusBadRequest)
-			return
+			return errors.New("minimum de la plage invalide")
 		}
 		rangeStep, err := parseDecimal(rawStep)
 		if err != nil || rangeStep == nil {
-			http.Error(w, "pas de la plage invalide", http.StatusBadRequest)
-			return
+			return errors.New("pas de la plage invalide")
 		}
 		rangeMax, err := parseDecimal(rawMax)
 		if err != nil || rangeMax == nil {
-			http.Error(w, "maximum de la plage invalide", http.StatusBadRequest)
-			return
+			return errors.New("maximum de la plage invalide")
 		}
 		expanded, err := expandScaleRange(*rangeMin, *rangeStep, *rangeMax)
 		if err != nil {
-			http.Error(w, err.Error(), http.StatusBadRequest)
-			return
+			return err
 		}
 		values = expanded
 	}
@@ -1037,92 +1073,53 @@ func (a *App) saveScale(w http.ResponseWriter, r *http.Request) {
 	}{{"target_min", &m.TargetMin}, {"target_max", &m.TargetMax}, {"default_value", &m.DefaultValue}} {
 		value, err := parseDecimal(r.FormValue(field.name))
 		if err != nil {
-			http.Error(w, "nombre invalide: "+field.name, http.StatusBadRequest)
-			return
+			return errors.New("nombre invalide: " + field.name)
 		}
 		*field.optional = value
 	}
 	if err := a.store.SaveMeasurement(m); err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
-		return
+		return err
 	}
-	http.Redirect(w, r, "/scales", http.StatusSeeOther)
+	return nil
 }
 
-func (a *App) deleteMeasurement(w http.ResponseWriter, r *http.Request) {
+func (a *App) deleteMeasurementAction(r *http.Request) error {
 	if err := r.ParseForm(); err != nil {
-		http.Error(w, "requête invalide", http.StatusBadRequest)
-		return
+		return errors.New("requête invalide")
 	}
 	id, err := strconv.ParseInt(r.FormValue("id"), 10, 64)
 	if err != nil {
-		http.Error(w, "identifiant invalide", http.StatusBadRequest)
-		return
+		return errors.New("identifiant invalide")
 	}
 	if err := a.store.DeleteMeasurement(id); err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
-		return
+		return err
 	}
-	http.Redirect(w, r, "/measurements", http.StatusSeeOther)
+	return nil
 }
 
-func (a *App) deleteScale(w http.ResponseWriter, r *http.Request) {
-	if err := r.ParseForm(); err != nil {
-		http.Error(w, "requête invalide", http.StatusBadRequest)
-		return
-	}
-	id, err := strconv.ParseInt(r.FormValue("id"), 10, 64)
+// reorderMeasurementsAction serves both Mesures and Échelles: they share one table.
+func (a *App) reorderMeasurementsAction(r *http.Request) error {
+	ids, err := parseOrder(r)
 	if err != nil {
-		http.Error(w, "identifiant invalide", http.StatusBadRequest)
-		return
+		return err
 	}
-	if err := a.store.DeleteMeasurement(id); err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
-		return
-	}
-	http.Redirect(w, r, "/scales", http.StatusSeeOther)
+	return a.store.ReorderMeasurements(ids)
 }
 
-func (a *App) reorderMeasurements(w http.ResponseWriter, r *http.Request) {
-	ids, ok := parseOrder(w, r)
-	if !ok {
-		return
-	}
-	if err := a.store.ReorderMeasurements(ids); err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
-		return
-	}
-	http.Redirect(w, r, "/measurements", http.StatusSeeOther)
-}
-
-func (a *App) reorderScales(w http.ResponseWriter, r *http.Request) {
-	ids, ok := parseOrder(w, r)
-	if !ok {
-		return
-	}
-	if err := a.store.ReorderMeasurements(ids); err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
-		return
-	}
-	http.Redirect(w, r, "/scales", http.StatusSeeOther)
-}
-
-func parseOrder(w http.ResponseWriter, r *http.Request) ([]int64, bool) {
+func parseOrder(r *http.Request) ([]int64, error) {
 	if err := r.ParseForm(); err != nil {
-		http.Error(w, "requête invalide", http.StatusBadRequest)
-		return nil, false
+		return nil, errors.New("requête invalide")
 	}
 	parts := strings.Split(r.FormValue("order"), ",")
 	ids := make([]int64, 0, len(parts))
 	for _, part := range parts {
 		id, err := strconv.ParseInt(part, 10, 64)
 		if err != nil {
-			http.Error(w, "ordre invalide", http.StatusBadRequest)
-			return nil, false
+			return nil, errors.New("ordre invalide")
 		}
 		ids = append(ids, id)
 	}
-	return ids, true
+	return ids, nil
 }
 
 func (a *App) exportMeasurementsCSV(w http.ResponseWriter, _ *http.Request) {

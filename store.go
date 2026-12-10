@@ -18,22 +18,22 @@ type Store struct {
 }
 
 type Habit struct {
-	ID          int64
-	Name        string
-	Criterion   string
-	Position    int
-	ActiveFrom  string
-	ActiveUntil string
-	Done        bool
+	ID          int64  `json:"id"`
+	Name        string `json:"name"`
+	Criterion   string `json:"criterion"`
+	Position    int    `json:"position"`
+	ActiveFrom  string `json:"activeFrom"`
+	ActiveUntil string `json:"activeUntil"`
+	Done        bool   `json:"done"`
 	// DerivedMeasurementID links the habit to a numeric measurement. When set,
 	// SaveDay computes Done server-side from the measurement's stored value
 	// for that date instead of trusting the posted checkbox.
-	DerivedMeasurementID *int64
+	DerivedMeasurementID *int64 `json:"derivedMeasurementId"`
 	// DerivedOp is one of <, <=, >, >=, ==. Only meaningful when linked.
-	DerivedOp string
+	DerivedOp string `json:"derivedOp"`
 	// DerivedThreshold is the right-hand side of the comparison. Only
 	// meaningful when linked.
-	DerivedThreshold *float64
+	DerivedThreshold *float64 `json:"derivedThreshold"`
 }
 
 // IsDerived reports whether the habit is linked to a measurement.

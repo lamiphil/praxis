@@ -16,7 +16,7 @@ export type Day = {
 };
 
 // Every call goes through here: 401 means the session expired, so go log in.
-async function request(path: string, init?: RequestInit): Promise<Response> {
+export async function request(path: string, init?: RequestInit): Promise<Response> {
   const response = await fetch(path, { credentials: 'same-origin', ...init });
   if (response.status === 401) {
     location.href = '/login';
@@ -65,4 +65,12 @@ function body(draft: Draft): URLSearchParams {
 
 export async function saveDraft(draft: Draft, keepalive = false): Promise<void> {
   await request('/api/day', { method: 'POST', body: body(draft), keepalive });
+}
+
+export async function getJSON<T>(path: string): Promise<T> {
+  return (await request(path)).json();
+}
+
+export async function postForm(path: string, params: URLSearchParams): Promise<void> {
+  await request(path, { method: 'POST', body: params });
 }

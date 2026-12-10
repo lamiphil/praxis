@@ -461,3 +461,14 @@
   .px-status[data-status="saving"] .px-status-dot { animation: none; }
 }
 .px-progress-fill { transition: none; }
+
+/* ---------- App-wide (all pages) ---------- */
+
+.form-status { grid-column: 1 / -1; min-height: 1.3em; margin: 0; color: var(--muted); font-size: .84rem; font-weight: 600; }
+.form-status[data-kind="saved"] { color: var(--accent-ink); }
+.form-status[data-kind="error"] { padding: 8px 12px; color: var(--text); background: var(--danger-soft); border-radius: var(--radius-sm); }
+.form-status[data-kind="idle"]:empty { min-height: 0; }
+.settings-section > .form-status { margin-bottom: 8px; }
+.sortable-item { position: relative; border-radius: var(--radius-lg); }
+.icon-button.is-disabled { opacity: .35; pointer-events: none; }
+button.archived-toggle { cursor: pointer; font: inherit; font-size: .86rem; }

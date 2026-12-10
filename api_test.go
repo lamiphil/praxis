@@ -84,3 +84,131 @@ func TestAPIDayRejectsBadInput(t *testing.T) {
 		}
 	}
 }
+
+func decodeJSON[T any](t *testing.T, response *httptest.ResponseRecorder) T {
+	t.Helper()
+	if response.Code != http.StatusOK {
+		t.Fatalf("status %d: %s", response.Code, response.Body.String())
+	}
+	var out T
+	if err := json.NewDecoder(response.Body).Decode(&out); err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+func TestAPICalendar(t *testing.T) {
+	_, mux := testApp(t)
+	month := decodeJSON[calendarPage](t, serve(t, mux, http.MethodGet, "/api/calendar", nil))
+	// November 2026 starts on a Sunday: six blank cells, then the 1st.
+	if month.Month != "2026-11" || month.CanGoNext || month.Previous != "2026-10" || len(month.Cells)%7 != 0 {
+		t.Fatalf("unexpected month: %+v", month)
+	}
+	if month.Cells[6].Date != "2026-11-01" || month.Cells[6].AriaLabel == "" || month.Cells[5].Date != "" {
+		t.Fatalf("unexpected first cells: %+v", month.Cells[:7])
+	}
+	if old := decodeJSON[calendarPage](t, serve(t, mux, http.MethodGet, "/api/calendar?month=2026-10", nil)); !old.CanGoNext {
+		t.Fatal("October should allow going to November")
+	}
+	for _, path := range []string{"/api/calendar?month=2026-13", "/api/calendar?month=2026-1"} {
+		if response := serve(t, mux, http.MethodGet, path, nil); response.Code != http.StatusBadRequest {
+			t.Fatalf("GET %s = %d, want 400", path, response.Code)
+		}
+	}
+}
+
+func TestAPITrendsAndSettings(t *testing.T) {
+	_, mux := testApp(t)
+	trends := decodeJSON[apiTrendsResponse](t, serve(t, mux, http.MethodGet, "/api/trends?range=7", nil))
+	if trends.Range != 7 || len(trends.Data.Dates) != 7 || trends.Summaries == nil || len(trends.Ranges) != 3 {
+		t.Fatalf("unexpected trends: %+v", trends)
+	}
+	settings := decodeJSON[settingsPage](t, serve(t, mux, http.MethodGet, "/api/settings", nil))
+	if settings.PushAvailable {
+		t.Fatal("push must be unavailable without VAPID keys")
+	}
+}
+
+func TestAPIHabitActions(t *testing.T) {
+	_, mux := testApp(t)
+	post := func(path string, form url.Values) *httptest.ResponseRecorder {
+		t.Helper()
+		return serve(t, mux, http.MethodPost, path, form)
+	}
+	if r := post("/api/habits", url.Values{"name": {"Marcher"}, "active_from": {"2026-11-15"}, "position": {"3"}}); r.Code != http.StatusNoContent {
+		t.Fatalf("create = %d: %s", r.Code, r.Body.String())
+	}
+	page := decodeJSON[habitsPage](t, serve(t, mux, http.MethodGet, "/api/habits", nil))
+	if len(page.Habits) != 3 || page.Habits[2].Name != "Marcher" || page.NextPosition != 4 {
+		t.Fatalf("unexpected habits: %+v", page)
+	}
+	id := strconv.FormatInt(page.Habits[2].ID, 10)
+	first := strconv.FormatInt(page.Habits[0].ID, 10)
+	second := strconv.FormatInt(page.Habits[1].ID, 10)
+	if r := post("/api/habits/reorder", url.Values{"order": {id + "," + first + "," + second}}); r.Code != http.StatusNoContent {
+		t.Fatalf("reorder = %d", r.Code)
+	}
+	if r := post("/api/habits/archive", url.Values{"id": {id}}); r.Code != http.StatusNoContent {
+		t.Fatalf("archive = %d: %s", r.Code, r.Body.String())
+	}
+	page = decodeJSON[habitsPage](t, serve(t, mux, http.MethodGet, "/api/habits", nil))
+	if page.Habits[0].Name != "Marcher" || page.Habits[0].ActiveUntil != "2026-11-15" {
+		t.Fatalf("reorder/archive not applied: %+v", page.Habits[0])
+	}
+	for _, bad := range []struct {
+		path string
+		form url.Values
+	}{
+		{"/api/habits", url.Values{"name": {""}, "active_from": {"2026-11-15"}}},
+		{"/api/habits/reorder", url.Values{"order": {"x"}}},
+		{"/api/habits/archive", url.Values{}},
+	} {
+		r := post(bad.path, bad.form)
+		var body map[string]string
+		if r.Code != http.StatusBadRequest || json.NewDecoder(r.Body).Decode(&body) != nil || body["error"] == "" {
+			t.Fatalf("POST %s %v = %d, want JSON 400", bad.path, bad.form, r.Code)
+		}
+	}
+	// The HTML form still redirects back to its page.
+	if r := post("/habits/reactivate", url.Values{"id": {id}}); r.Code != http.StatusSeeOther || r.Header().Get("Location") != "/habits" {
+		t.Fatalf("HTML reactivate = %d %q", r.Code, r.Header().Get("Location"))
+	}
+}
+
+func TestAPIMeasurementAndScaleActions(t *testing.T) {
+	_, mux := testApp(t)
+	if r := serve(t, mux, http.MethodPost, "/api/measurements", url.Values{"name": {"Eau"}, "unit": {"L"}, "step": {"0.25"}}); r.Code != http.StatusNoContent {
+		t.Fatalf("create measurement = %d: %s", r.Code, r.Body.String())
+	}
+	if r := serve(t, mux, http.MethodPost, "/api/scales", url.Values{"name": {"Humeur"}}); r.Code != http.StatusBadRequest {
+		t.Fatalf("scale without values = %d, want 400", r.Code)
+	}
+	if r := serve(t, mux, http.MethodPost, "/api/scales", url.Values{"name": {"Humeur"}, "scale_values": {"1, 2, 3"}}); r.Code != http.StatusNoContent {
+		t.Fatalf("create scale = %d: %s", r.Code, r.Body.String())
+	}
+	measurements := decodeJSON[measurementsPage](t, serve(t, mux, http.MethodGet, "/api/measurements", nil))
+	scales := decodeJSON[scalesPage](t, serve(t, mux, http.MethodGet, "/api/scales", nil))
+	var water, mood *measurementView
+	for i := range measurements.Measurements {
+		if measurements.Measurements[i].Name == "Eau" {
+			water = &measurements.Measurements[i]
+		}
+	}
+	for i := range scales.Scales {
+		if scales.Scales[i].Name == "Humeur" {
+			mood = &scales.Scales[i]
+		}
+	}
+	if water == nil || water.Step != "0.25" || len(water.Steps) == 0 || mood == nil || mood.ScaleList != "1, 2, 3" {
+		t.Fatalf("unexpected lists: %+v / %+v", measurements, scales)
+	}
+	for _, path := range []string{"/api/measurements/delete", "/api/scales/delete"} {
+		id := water.ID
+		if path == "/api/scales/delete" {
+			id = mood.ID
+		}
+		if r := serve(t, mux, http.MethodPost, path, url.Values{"id": {strconv.FormatInt(id, 10)}}); r.Code != http.StatusNoContent {
+			t.Fatalf("POST %s = %d: %s", path, r.Code, r.Body.String())
+		}
+	}
+}

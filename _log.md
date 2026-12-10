@@ -1,5 +1,18 @@
 # Praxis - Log
 
+## 2026-12-10 - React SPA revamp: all pages (branch feat/spa)
+
+**2026-12-10 | 16:42**
+
+Calendrier, Tendances, Réglages, Habitudes, Mesures and Échelles now run in the React app under `/app/`, next to Journée. The HTML pages and their form handlers stay as the rollback path until the cutover.
+
+- Go: every POST handler for habits, measurements and scales is now a `formAction` (`func(*http.Request) error`), wrapped by `htmlForm` (400 text / 303 back) for the HTML pages and `apiForm` (JSON 400 / 204) for `/api/...`. GET pages split into `buildCalendar`, `buildTrends`, `buildHabits`, `buildMeasurements`, `buildScales`, served as JSON at `/api/calendar|trends|settings|habits|measurements|scales`. View structs got camelCase JSON tags; templates are unchanged. The duplicate `deleteScale`/`reorderScales` handlers are gone (Mesures and Échelles share one table).
+- Web: in-app links everywhere (one page load for a whole session), Calendrier swipes between months, Tendances charts are the `trends.js` drawing ported to React SVG with a ResizeObserver, settings forms post with fetch and show an inline status or the server error. Reordering uses motion `Reorder` with a drag handle and arrow keys, and saves as soon as an item is dropped (no "Enregistrer l’ordre" button).
+- Fixed on the way: the Tendances "Voir les valeurs exactes" table had a Note column header but no Note cells, so every column after it was shifted.
+- CSP: motion's `AnimatePresence mode="popLayout"` injects a `<style>` tag, so it is not used.
+- Tests: Go API tests (calendar, trends, settings, habit create/reorder/archive, measurement and scale create/delete, JSON 400s, HTML redirect kept). Playwright on a copy of the live data: 23 checks across all pages (in-place navigation, month swipe, range switch, create/edit/archive/reactivate, keyboard and touch reorder, server error display, Back, no console errors).
+- Next: cutover (app on the real URLs, HTML pages removed), then release.
+
 ## 2026-12-10 - React SPA revamp: Journée (branch feat/spa)
 
 **2026-12-10 | 14:07**

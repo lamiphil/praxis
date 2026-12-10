@@ -112,7 +112,7 @@ export function DayPage() {
     if (offset.x > 0) go(day.previous);
   };
 
-  if (error && !day) return <main className="px-page"><p className="px-empty" role="alert">{error}</p></main>;
+  if (error && !day) return <main id="main" className="px-page"><p className="px-empty" role="alert">{error}</p></main>;
   if (!day || !draft) return <main className="px-page" aria-busy="true" />;
 
   const habits = day.habits;
@@ -123,7 +123,7 @@ export function DayPage() {
 
   return (
     <>
-      <main className="px-page">
+      <main id="main" className="px-page">
         <Header day={day} save={save} onRetry={runSave} onPick={go} />
 
         <AnimatePresence initial={false} custom={direction} mode="wait">

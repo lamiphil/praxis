@@ -1,0 +1,90 @@
+import { useRef } from 'react';
+import { AnimatePresence, motion, useReducedMotion, type PanInfo } from 'motion/react';
+import { Link, PageState } from '../chrome';
+import { useQuery, useResource, useTitle } from '../hooks';
+import { navigate, useLocation } from '../router';
+import { EASE_OUT } from '../ui';
+
+type Cell = { label?: string; day: number; date: string; status: string; future: boolean; today: boolean };
+type Month = { month: string; monthLabel: string; previous: string; next: string; canGoNext: boolean; cells: Cell[] };
+
+const WEEKDAYS = ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim'];
+
+export function CalendarPage() {
+  useTitle('Calendrier');
+  const month = useQuery(useLocation()).get('month') ?? '';
+  const { data, error } = useResource<Month>(`/api/calendar${month ? `?month=${encodeURIComponent(month)}` : ''}`);
+  const reduce = useReducedMotion();
+  const shown = useRef('');
+  const direction = data && shown.current && data.month !== shown.current ? (data.month > shown.current ? 1 : -1) : 0;
+  if (data) shown.current = data.month;
+  if (!data) return <PageState error={error} />;
+
+  const go = (target: string) => navigate(`/app/calendar?month=${target}`);
+  const onDragEnd = (_: unknown, { offset, velocity }: PanInfo) => {
+    if (Math.abs(offset.x) < 60 && Math.abs(velocity.x) < 400) return;
+    if (offset.x < 0 && data.canGoNext) go(data.next);
+    if (offset.x > 0) go(data.previous);
+  };
+  const slide = reduce ? 0 : 24;
+
+  return (
+    <main id="main" className="page narrow">
+      <header className="month-header">
+        <Link className="icon-button" href={`/app/calendar?month=${data.previous}`} aria-label="Mois précédent">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6" /></svg>
+        </Link>
+        <div>
+          <p className="eyebrow">Historique</p>
+          <h1>{data.monthLabel}</h1>
+        </div>
+        {data.canGoNext ? (
+          <Link className="icon-button" href={`/app/calendar?month=${data.next}`} aria-label="Mois suivant">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6" /></svg>
+          </Link>
+        ) : <span className="icon-button is-disabled" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m9 18 6-6-6-6" /></svg></span>}
+      </header>
+
+      <AnimatePresence initial={false} custom={direction} mode="wait">
+        <motion.div
+          key={data.month}
+          className="calendar"
+          custom={direction}
+          initial={{ opacity: 0, x: direction * slide }}
+          animate={{ opacity: 1, x: 0 }}
+          exit={{ opacity: 0, x: -direction * slide }}
+          transition={{ duration: 0.22, ease: EASE_OUT }}
+          drag={reduce ? false : 'x'}
+          dragDirectionLock
+          dragConstraints={{ left: 0, right: 0 }}
+          dragElastic={0.18}
+          onDragEnd={onDragEnd}
+        >
+          {WEEKDAYS.map((day) => <span key={day} className="weekday" aria-hidden="true">{day}</span>)}
+          {data.cells.map((cell, index) => {
+            if (!cell.date) return <span key={`blank-${index}`} className="calendar-day blank" aria-hidden="true" />;
+            if (cell.future) {
+              return <span key={cell.date} className="calendar-day future" aria-hidden="true"><span>{cell.day}</span><span className="mark" /></span>;
+            }
+            return (
+              <Link
+                key={cell.date}
+                className={`calendar-day ${cell.status}${cell.today ? ' today' : ''}`}
+                href={`/app/day?date=${cell.date}`}
+                aria-label={cell.label}
+                aria-current={cell.today ? 'date' : undefined}
+              >
+                <span>{cell.day}</span><span className="mark" aria-hidden="true" />
+              </Link>
+            );
+          })}
+        </motion.div>
+      </AnimatePresence>
+      <div className="legend" aria-hidden="true">
+        <span><i className="swatch rated" /> Notée</span>
+        <span><i className="swatch unrated" /> Sans note</span>
+        <span><i className="swatch" /> Non enregistrée</span>
+      </div>
+    </main>
+  );
+}
