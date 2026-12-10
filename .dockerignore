@@ -5,3 +5,5 @@ praxis
 *.db
 *.db-shm
 *.db-wal
+web/node_modules
+static/app

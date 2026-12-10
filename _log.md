@@ -1,5 +1,17 @@
 # Praxis - Log
 
+## 2026-12-10 - React SPA revamp: Journée (branch feat/spa)
+
+**2026-12-10 | 14:07**
+
+Path B (React/Vite SPA embedded in Go) was chosen over Go templates for UI revamp #2. Plan: one big release once every page is migrated; the HTML pages and their form handlers stay until then as the rollback path.
+
+- Go: `api.go` adds `GET /api/day` (day, visible habits, measurements as server-formatted strings, Monday–Sunday week with saved flags) and `POST /api/day` (same form fields as `POST /day`, answers 204). API routes answer 401 instead of redirecting, so the app can tell an expired session from a saved form. `GET /app/` serves `static/app/index.html` for every app route. `buildDayPage` and `saveDayForm` are now shared by the HTML and JSON handlers.
+- Web (`web/`): React 19, Vite 8, Base UI 1.9 (Drawer, `CSPProvider disableStyleElements`), motion 15; a small history router where the URL owns the date. Vaul and NumberFlow were dropped: both inject `<style>` tags that the CSP blocks.
+- Docker: a `node:24-alpine` stage type-checks and builds the app into `static/app`; the final image stays distroless.
+- Tests: Go API tests (401 without session, load, save, invalid date/rating/habit). Playwright on a copy of the live data: autosave, flush of a pending change before a day change, URL and Back navigation, touch swipe, in-app tab link, 401 → `/login`, no console errors.
+- Next: Calendrier, Tendances, Réglages and the settings pages; then move the app to the real URLs and remove the HTML pages.
+
 ## 2026-12-08 - Habitudes dérivées d'une mesure (v0.8.0)
 
 **2026-12-08 | 11:30**

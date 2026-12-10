@@ -331,6 +331,9 @@ func (a *App) routes() (*http.ServeMux, error) {
 	mux.HandleFunc("GET /", a.auth(a.home))
 	mux.HandleFunc("GET /day", a.auth(a.dayPage))
 	mux.HandleFunc("POST /day", a.auth(a.saveDay))
+	mux.HandleFunc("GET /app/", a.auth(a.spaShell))
+	mux.HandleFunc("GET /api/day", a.apiAuth(a.apiDay))
+	mux.HandleFunc("POST /api/day", a.apiAuth(a.apiSaveDay))
 	mux.HandleFunc("GET /calendar", a.auth(a.calendar))
 	mux.HandleFunc("GET /trends", a.auth(a.trends))
 	mux.HandleFunc("GET /settings", a.auth(a.settings))
@@ -423,27 +426,39 @@ func (a *App) logout(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *App) dayPage(w http.ResponseWriter, r *http.Request) {
+	page, status, err := a.buildDayPage(r.URL.Query().Get("date"))
+	if err != nil {
+		a.serverError(w, err)
+		return
+	}
+	if status != 0 {
+		http.Error(w, "date invalide", status)
+		return
+	}
+	a.render(w, "day.html", page)
+}
+
+// buildDayPage loads one day for the HTML page and the JSON API. A non-zero
+// status means the date is invalid or in the future.
+func (a *App) buildDayPage(date string) (dayPage, int, error) {
 	today := a.today()
-	date := r.URL.Query().Get("date")
 	if date == "" {
 		date = today
 	}
 	parsed, err := time.ParseInLocation("2006-01-02", date, a.location)
 	if err != nil || date > today {
-		http.Error(w, "date invalide", http.StatusBadRequest)
-		return
+		return dayPage{}, http.StatusBadRequest, nil
 	}
 	day, err := a.store.Day(date)
 	if err != nil {
-		a.serverError(w, err)
-		return
+		return dayPage{}, http.StatusInternalServerError, err
 	}
 	ratings := make([]ratingOption, 0, 6)
 	for _, value := range []int{1, 2, 3, 5, 8, 13} {
 		ratings = append(ratings, ratingOption{Value: value, Selected: day.Rating != nil && *day.Rating == value})
 	}
 	next := parsed.AddDate(0, 0, 1).Format("2006-01-02")
-	a.render(w, "day.html", dayPage{
+	return dayPage{
 		Day:          day,
 		Today:        today,
 		Previous:     parsed.AddDate(0, 0, -1).Format("2006-01-02"),
@@ -452,21 +467,30 @@ func (a *App) dayPage(w http.ResponseWriter, r *http.Request) {
 		NoneSelected: day.Rating == nil,
 		Ratings:      ratings,
 		Measurements: dayMeasurementViews(day.Measurements),
-	})
+	}, 0, nil
 }
 
 func (a *App) saveDay(w http.ResponseWriter, r *http.Request) {
-	if err := r.ParseForm(); err != nil {
-		http.Error(w, "requête invalide", http.StatusBadRequest)
+	date, err := a.saveDayForm(r)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
+	}
+	http.Redirect(w, r, "/day?date="+url.QueryEscape(date), http.StatusSeeOther)
+}
+
+// saveDayForm parses the Journée form body (shared by POST /day and
+// POST /api/day) and saves it. Every error is a client error.
+func (a *App) saveDayForm(r *http.Request) (string, error) {
+	if err := r.ParseForm(); err != nil {
+		return "", errors.New("requête invalide")
 	}
 	date := r.FormValue("date")
 	var rating *int
 	if raw := r.FormValue("rating"); raw != "" {
 		value, err := strconv.Atoi(raw)
 		if err != nil {
-			http.Error(w, "note invalide", http.StatusBadRequest)
-			return
+			return "", errors.New("note invalide")
 		}
 		rating = &value
 	}
@@ -474,13 +498,11 @@ func (a *App) saveDay(w http.ResponseWriter, r *http.Request) {
 	for _, raw := range r.Form["measurement"] {
 		id, err := strconv.ParseInt(raw, 10, 64)
 		if err != nil {
-			http.Error(w, "mesure invalide", http.StatusBadRequest)
-			return
+			return "", errors.New("mesure invalide")
 		}
 		value, err := parseDecimal(r.FormValue("m_" + raw))
 		if err != nil {
-			http.Error(w, "valeur de mesure invalide", http.StatusBadRequest)
-			return
+			return "", errors.New("valeur de mesure invalide")
 		}
 		values[id] = value
 	}
@@ -488,16 +510,14 @@ func (a *App) saveDay(w http.ResponseWriter, r *http.Request) {
 	for _, raw := range r.Form["habit"] {
 		id, err := strconv.ParseInt(raw, 10, 64)
 		if err != nil {
-			http.Error(w, "habitude invalide", http.StatusBadRequest)
-			return
+			return "", errors.New("habitude invalide")
 		}
 		doneIDs[id] = true
 	}
 	if err := a.store.SaveDay(date, a.today(), rating, values, doneIDs); err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
-		return
+		return "", err
 	}
-	http.Redirect(w, r, "/day?date="+url.QueryEscape(date), http.StatusSeeOther)
+	return date, nil
 }
 
 func (a *App) calendar(w http.ResponseWriter, r *http.Request) {

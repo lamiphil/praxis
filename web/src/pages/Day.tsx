@@ -1,0 +1,360 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { AnimatePresence, motion, useReducedMotion, type PanInfo } from 'motion/react';
+import { Drawer } from '@base-ui/react/drawer';
+import { type Day, type Draft, type Measurement, draftFrom, fetchDay, saveDraft } from '../api';
+import { navigate, useLocation } from '../router';
+import { EASE_OUT, Minus, Plus, RollingValue, Segments } from '../ui';
+import { display, stateOf, stepValue } from '../measure';
+
+type SaveState = 'saved' | 'empty' | 'dirty' | 'saving' | 'error';
+
+
+export function DayPage() {
+  const [day, setDay] = useState<Day | null>(null);
+  const [draft, setDraft] = useState<Draft | null>(null);
+  const [direction, setDirection] = useState(0);
+  const [save, setSave] = useState<SaveState>('empty');
+  const [sheet, setSheet] = useState<Measurement | null>(null);
+  const [error, setError] = useState('');
+  const reduce = useReducedMotion();
+
+  const timer = useRef<number | null>(null);
+  const latest = useRef<Draft | null>(null);
+  const inFlight = useRef<Promise<void> | null>(null);
+
+  const loaded = useRef<string>('');
+  const request = useRef(0);
+  const load = useCallback(async (date: string) => {
+    const id = ++request.current;
+    try {
+      const next = await fetchDay(date);
+      if (id !== request.current) return; // a newer navigation won
+      setDirection(loaded.current === '' || next.date === loaded.current ? 0 : next.date > loaded.current ? 1 : -1);
+      loaded.current = next.date;
+      setDay(next);
+      const d = draftFrom(next);
+      latest.current = d;
+      setDraft(d);
+      setSave(next.saved ? 'saved' : 'empty');
+      setError('');
+      document.title = `${next.label} · Praxis`;
+    } catch (e) {
+      if (id === request.current) setError(e instanceof Error ? e.message : String(e));
+    }
+  }, []);
+
+  const runSave = useCallback(async () => {
+    timer.current = null;
+    const d = latest.current;
+    if (!d) return;
+    if (inFlight.current) await inFlight.current.catch(() => {});
+    setSave('saving');
+    inFlight.current = saveDraft(d);
+    try {
+      await inFlight.current;
+      if (latest.current === d) setSave('saved');
+      setDay((prev) => prev && prev.date === d.date
+        ? { ...prev, saved: true, week: prev.week.map((w) => (w.date === d.date ? { ...w, saved: true } : w)) }
+        : prev);
+    } catch {
+      setSave('error');
+    } finally {
+      inFlight.current = null;
+    }
+  }, []);
+
+  const flush = useCallback(async () => {
+    if (timer.current === null) return;
+    clearTimeout(timer.current);
+    await runSave();
+  }, [runSave]);
+
+  useEffect(() => {
+    const onHide = () => {
+      if (timer.current !== null && latest.current) saveDraft(latest.current, true).catch(() => {});
+    };
+    addEventListener('pagehide', onHide);
+    return () => removeEventListener('pagehide', onHide);
+  }, []);
+
+  const update = useCallback((change: (d: Draft) => Draft) => {
+    setDraft((prev) => {
+      if (!prev) return prev;
+      const next = change(prev);
+      latest.current = next;
+      return next;
+    });
+    setSave('dirty');
+    if (timer.current !== null) clearTimeout(timer.current);
+    timer.current = window.setTimeout(runSave, 600);
+  }, [runSave]);
+
+  // The URL owns the date: links, the week strip, swipes and Back all land here.
+  const href = useLocation();
+  const urlDate = new URLSearchParams(href.split('?')[1] ?? '').get('date') ?? '';
+  useEffect(() => {
+    (async () => {
+      await flush();
+      await load(urlDate);
+    })();
+  }, [urlDate, flush, load]);
+
+  const go = useCallback((date: string) => {
+    if (!day || !date || date === day.date || date > day.today) return;
+    navigate(`/app/day?date=${date}`);
+  }, [day]);
+
+  const onDragEnd = (_: unknown, info: PanInfo) => {
+    if (!day) return;
+    const { offset, velocity } = info;
+    if (Math.abs(offset.x) < 60 && Math.abs(velocity.x) < 400) return;
+    if (offset.x < 0 && day.canGoNext) go(day.next);
+    if (offset.x > 0) go(day.previous);
+  };
+
+  if (error && !day) return <main className="px-page"><p className="px-empty" role="alert">{error}</p></main>;
+  if (!day || !draft) return <main className="px-page" aria-busy="true" />;
+
+  const habits = day.habits;
+  const measures = day.measurements;
+  const doneCount = habits.filter((h) => draft.done.has(h.id)).length;
+  const filled = measures.filter((m) => (draft.values.get(m.id) ?? '') !== '').length;
+  const slide = reduce ? 0 : 28;
+
+  return (
+    <>
+      <main className="px-page">
+        <Header day={day} save={save} onRetry={runSave} onPick={go} />
+
+        <AnimatePresence initial={false} custom={direction} mode="wait">
+          <motion.div
+            key={day.date}
+            className="px-body"
+            custom={direction}
+            variants={{
+              enter: (dir: number) => ({ opacity: 0, x: dir * slide }),
+              center: { opacity: 1, x: 0 },
+              exit: (dir: number) => ({ opacity: 0, x: -dir * slide }),
+            }}
+            initial="enter"
+            animate="center"
+            exit="exit"
+            transition={{ duration: 0.22, ease: EASE_OUT }}
+            drag={reduce ? false : 'x'}
+            dragDirectionLock
+            dragConstraints={{ left: 0, right: 0 }}
+            dragElastic={0.18}
+            onDragEnd={onDragEnd}
+          >
+            <section className="px-section" aria-labelledby="px-habits">
+              <div className="px-section-head">
+                <h2 id="px-habits">Habitudes</h2>
+                {habits.length > 0 && <p className="px-count">{doneCount} sur {habits.length}</p>}
+              </div>
+              {habits.length > 0 && (
+                <div className="px-progress" aria-hidden="true">
+                  <motion.span
+                    className="px-progress-fill"
+                    initial={false}
+                    animate={{ scaleX: doneCount / habits.length }}
+                    transition={{ type: 'spring', duration: 0.4, bounce: 0 }}
+                  />
+                </div>
+              )}
+              <div className="px-list">
+                {habits.length === 0 && <p className="px-empty">Aucune habitude active pour cette date.</p>}
+                {habits.map((h) => {
+                  const checked = draft.done.has(h.id);
+                  return (
+                    <label key={h.id} className="px-habit">
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={() => update((d) => {
+                          const done = new Set(d.done);
+                          if (done.has(h.id)) done.delete(h.id); else done.add(h.id);
+                          return { ...d, done };
+                        })}
+                      />
+                      <motion.span
+                        className="px-check"
+                        data-checked={checked || undefined}
+                        aria-hidden="true"
+                        animate={reduce ? undefined : { scale: checked ? [1, 1.12, 1] : 1 }}
+                        transition={{ duration: 0.28, ease: EASE_OUT }}
+                      >
+                        <svg viewBox="0 0 24 24">
+                          <motion.path
+                            d="m6 12.5 4 4 8-9"
+                            initial={false}
+                            animate={{ pathLength: checked ? 1 : 0, opacity: checked ? 1 : 0 }}
+                            transition={{ duration: reduce ? 0 : 0.22, ease: EASE_OUT }}
+                          />
+                        </svg>
+                      </motion.span>
+                      <span className="px-habit-text">
+                        <span className="px-habit-name">{h.name}</span>
+                        {h.criterion && <span className="px-habit-criterion">{h.criterion}</span>}
+                      </span>
+                    </label>
+                  );
+                })}
+              </div>
+            </section>
+
+            {measures.length > 0 && (
+              <section className="px-section" aria-labelledby="px-measures">
+                <div className="px-section-head">
+                  <h2 id="px-measures">Mesures</h2>
+                  <p className="px-count">{filled} sur {measures.length}</p>
+                </div>
+                <div className="px-list">
+                  {measures.map((m) => {
+                    const value = draft.values.get(m.id) ?? '';
+                    const setValue = (v: string) => update((d) => ({ ...d, values: new Map(d.values).set(m.id, v) }));
+                    if (m.isScale) {
+                      return (
+                        <fieldset key={m.id} className="px-measure px-scale" data-state={stateOf(m, value)}>
+                          <legend className="px-measure-name"><span className="px-dot" aria-hidden="true" />{m.name}</legend>
+                          <Segments
+                            name={`m_${m.id}`}
+                            label={m.name}
+                            options={m.scale}
+                            value={value}
+                            onChange={setValue}
+                          />
+                          {m.hint && <p className="px-scale-hint">{m.hint}</p>}
+                        </fieldset>
+                      );
+                    }
+                    return (
+                      <div key={m.id} className="px-measure" data-state={stateOf(m, value)}>
+                        <button type="button" className="px-measure-open" onClick={() => setSheet(m)}>
+                          <span className="px-dot" aria-hidden="true" />
+                          <span className="px-measure-text">
+                            <span className="px-measure-name">{m.name}</span>
+                            <span className="px-measure-sub">{m.targetLabel || m.unit}</span>
+                          </span>
+                        </button>
+                        <div className="px-stepper">
+                          <button type="button" aria-label={`Diminuer ${m.name}`} onClick={() => setValue(stepValue(m, value, -1))}><Minus /></button>
+                          <RollingValue value={value} placeholder={m.default} label={`${m.name}${m.unit ? ` en ${m.unit}` : ''}`} />
+                          <button type="button" aria-label={`Augmenter ${m.name}`} onClick={() => setValue(stepValue(m, value, 1))}><Plus /></button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </section>
+            )}
+
+            <section className="px-section" aria-labelledby="px-rating">
+              <div className="px-section-head">
+                <h2 id="px-rating">Ta journée</h2>
+                <p className="px-count">1 très difficile · 13 excellente</p>
+              </div>
+              <Segments
+                name="rating"
+                label="Note de la journée"
+                large
+                options={day.ratings.map((r) => ({ value: String(r), label: String(r) }))}
+                value={draft.rating === null ? '' : String(draft.rating)}
+                onChange={(v) => update((d) => ({ ...d, rating: v === '' ? null : Number(v) }))}
+              />
+            </section>
+          </motion.div>
+        </AnimatePresence>
+      </main>
+
+      <MeasureSheet
+        measure={sheet}
+        value={sheet ? draft.values.get(sheet.id) ?? '' : ''}
+        onClose={() => setSheet(null)}
+        onChange={(v) => sheet && update((d) => ({ ...d, values: new Map(d.values).set(sheet.id, v) }))}
+      />
+    </>
+  );
+}
+
+function Header({ day, save, onRetry, onPick }: { day: Day; save: SaveState; onRetry: () => void; onPick: (date: string) => void }) {
+  const text = { saved: 'Enregistrée', empty: 'À compléter', dirty: 'Modifiée', saving: 'Enregistrement…', error: 'Non enregistrée · ' }[save];
+  return (
+    <header className="px-head">
+      <div className="px-head-row">
+        <div className="px-date">
+          <p className="px-eyebrow">{day.eyebrow}</p>
+          <h1 className="px-title">{day.label}</h1>
+          <input
+            className="px-date-input"
+            aria-label="Choisir une autre date"
+            type="date"
+            value={day.date}
+            max={day.today}
+            onChange={(e) => e.target.value && e.target.checkValidity() && onPick(e.target.value)}
+            onClick={(e) => { try { e.currentTarget.showPicker?.(); } catch { /* not allowed */ } }}
+          />
+        </div>
+        <p className="px-status" data-status={save} role="status" aria-live="polite">
+          <span className="px-status-dot" aria-hidden="true" />
+          <span>{text}{save === 'error' && <button type="button" onClick={onRetry}>Réessayer</button>}</span>
+        </p>
+      </div>
+      <nav className="px-week" aria-label="Semaine">
+        {day.week.map((w) => (
+          <button
+            key={w.date}
+            type="button"
+            className="px-week-day"
+            disabled={w.future}
+            aria-label={w.label}
+            aria-current={w.selected ? 'date' : undefined}
+            data-today={w.today || undefined}
+            onClick={() => onPick(w.date)}
+          >
+            {w.selected && <motion.span layoutId="px-week-pill" className="px-week-pill" transition={{ type: 'spring', duration: 0.35, bounce: 0.15 }} />}
+            <span className="px-week-letter">{w.letter}</span>
+            <span className="px-week-num">{w.number}</span>
+            <span className="px-week-dot" data-saved={w.saved || undefined} aria-hidden="true" />
+          </button>
+        ))}
+      </nav>
+    </header>
+  );
+}
+
+function MeasureSheet({ measure, value, onClose, onChange }: { measure: Measurement | null; value: string; onClose: () => void; onChange: (v: string) => void }) {
+  const [shown, setShown] = useState<Measurement | null>(measure);
+  useEffect(() => { if (measure) setShown(measure); }, [measure]);
+  const m = measure ?? shown;
+  return (
+    <Drawer.Root open={measure !== null} onOpenChange={(open) => { if (!open) onClose(); }}>
+      <Drawer.Portal>
+        <Drawer.Backdrop className="px-sheet-backdrop" />
+        <Drawer.Viewport className="px-sheet-viewport">
+          <Drawer.Popup className="px-sheet">
+            <span className="px-sheet-grip" aria-hidden="true" />
+            {m && (
+              <>
+                <Drawer.Title className="px-sheet-title">{m.name}</Drawer.Title>
+                {m.targetLabel && <p className="px-sheet-target">{m.targetLabel}</p>}
+                <div className="px-sheet-value">
+                  <span className="px-sheet-number">{display(value)}</span>
+                  {m.unit && <span className="px-sheet-unit">{m.unit}</span>}
+                </div>
+                <div className="px-sheet-stepper">
+                  <button type="button" aria-label={`Diminuer ${m.name}`} onClick={() => onChange(stepValue(m, value, -1))}><Minus /></button>
+                  <button type="button" aria-label={`Augmenter ${m.name}`} onClick={() => onChange(stepValue(m, value, 1))}><Plus /></button>
+                </div>
+                {m.hint && <Drawer.Description className="px-sheet-hint">{m.hint}</Drawer.Description>}
+                <div className="px-sheet-actions">
+                  <button type="button" className="px-sheet-clear" onClick={() => onChange('')}>Effacer</button>
+                  <Drawer.Close className="primary-action">OK</Drawer.Close>
+                </div>
+              </>
+            )}
+          </Drawer.Popup>
+        </Drawer.Viewport>
+      </Drawer.Portal>
+    </Drawer.Root>
+  );
+}

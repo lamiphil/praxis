@@ -1,0 +1,68 @@
+export type WeekDay = {
+  date: string; letter: string; number: string; label: string;
+  saved: boolean; selected: boolean; today: boolean; future: boolean;
+};
+export type Habit = { id: number; name: string; criterion: string; done: boolean };
+export type ScaleOption = { value: string; label: string };
+export type Measurement = {
+  id: number; name: string; unit: string; hint: string; isScale: boolean; scale: ScaleOption[];
+  step: string; min: string; max: string; targetMin: string; targetMax: string; targetLabel: string;
+  default: string; value: string;
+};
+export type Day = {
+  date: string; today: string; previous: string; next: string; canGoNext: boolean;
+  eyebrow: string; label: string; saved: boolean; rating: number | null; ratings: number[];
+  habits: Habit[]; measurements: Measurement[]; week: WeekDay[];
+};
+
+// Every call goes through here: 401 means the session expired, so go log in.
+async function request(path: string, init?: RequestInit): Promise<Response> {
+  const response = await fetch(path, { credentials: 'same-origin', ...init });
+  if (response.status === 401) {
+    location.href = '/login';
+    throw new Error('Session expirée');
+  }
+  if (!response.ok) {
+    const body = await response.json().catch(() => null);
+    throw new Error(body?.error ?? `Erreur ${response.status}`);
+  }
+  return response;
+}
+
+export async function fetchDay(date: string): Promise<Day> {
+  const query = date ? `?date=${encodeURIComponent(date)}` : '';
+  return (await request(`/api/day${query}`)).json();
+}
+
+export type Draft = {
+  date: string;
+  rating: number | null;
+  done: Set<number>;
+  values: Map<number, string>;
+};
+
+export function draftFrom(day: Day): Draft {
+  return {
+    date: day.date,
+    rating: day.rating,
+    done: new Set(day.habits.filter((h) => h.done).map((h) => h.id)),
+    values: new Map(day.measurements.map((m) => [m.id, m.value])),
+  };
+}
+
+// Same form fields as the HTML Journée, so the server reuses one parser.
+function body(draft: Draft): URLSearchParams {
+  const params = new URLSearchParams();
+  params.set('date', draft.date);
+  params.set('rating', draft.rating === null ? '' : String(draft.rating));
+  draft.done.forEach((id) => params.append('habit', String(id)));
+  draft.values.forEach((value, id) => {
+    params.append('measurement', String(id));
+    params.set(`m_${id}`, value);
+  });
+  return params;
+}
+
+export async function saveDraft(draft: Draft, keepalive = false): Promise<void> {
+  await request('/api/day', { method: 'POST', body: body(draft), keepalive });
+}
