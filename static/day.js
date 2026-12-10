@@ -51,7 +51,7 @@ function updateTracker(card) {
 
 // First tap on an empty tracker starts in the target zone when there is one.
 function startValue(card, input, direction) {
-  const min = Number(input.min);
+  const min = optionalNumber(input.min) ?? 0;
   const step = Number(card.dataset.step);
   const targetMin = optionalNumber(card.dataset.targetMin);
   const targetMax = optionalNumber(card.dataset.targetMax);
@@ -59,7 +59,7 @@ function startValue(card, input, direction) {
   return direction > 0 ? min + step : min;
 }
 
-document.querySelectorAll('.tracker-card').forEach((card) => {
+document.querySelectorAll('.tracker-card:not(.scale-card)').forEach((card) => {
   const input = card.querySelector('input[type="number"]');
   const step = Number(card.dataset.step);
   card.querySelectorAll('[data-direction]').forEach((button) => {
@@ -67,7 +67,8 @@ document.querySelectorAll('.tracker-card').forEach((card) => {
       const direction = Number(button.dataset.direction);
       const raw = input.value === '' ? startValue(card, input, direction) : Number(input.value) + direction * step;
       const snapped = Math.round(raw / step) * step;
-      const clamped = Math.min(Number(input.max), Math.max(Number(input.min), snapped));
+      // Empty min/max mean the server defaults (0 and no practical max); Number('') would clamp to 0.
+      const clamped = Math.min(optionalNumber(input.max) ?? Infinity, Math.max(optionalNumber(input.min) ?? 0, snapped));
       input.value = String(Number(clamped.toFixed(6)));
       updateTracker(card);
     });
