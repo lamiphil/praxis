@@ -763,8 +763,18 @@ func TestMeasurementLifecycle(t *testing.T) {
 	if reordered[0].ID != measurements[2].ID || reordered[0].ValueCount != 1 {
 		t.Fatalf("unexpected order: %+v", reordered)
 	}
-	if err := store.ReorderMeasurements([]int64{measurements[0].ID}); err == nil {
-		t.Fatal("expected incomplete order to fail")
+	// A subset (Mesures without Échelles) swaps within its own positions.
+	if err := store.ReorderMeasurements([]int64{reordered[2].ID, reordered[1].ID}); err != nil {
+		t.Fatal(err)
+	}
+	subset, _ := store.Measurements()
+	if subset[0].ID != reordered[0].ID || subset[1].ID != reordered[2].ID || subset[2].ID != reordered[1].ID {
+		t.Fatalf("subset reorder moved other rows: %+v", subset)
+	}
+	for _, bad := range [][]int64{{}, {reordered[0].ID, reordered[0].ID}, {999}} {
+		if err := store.ReorderMeasurements(bad); err == nil {
+			t.Fatalf("expected order %v to fail", bad)
+		}
 	}
 }
 

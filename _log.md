@@ -1,5 +1,18 @@
 # Praxis - Log
 
+## 2026-12-10 - React SPA: simpler settings, Ressenti on Journée (branch feat/spa)
+
+**2026-12-11 | 11:05**
+
+Philippe found the settings pages too dense and the Productivité scale breaking the −/+ rows. Decisions (one question each, recommended option chosen every time): scales grouped with the day rating, list + edit sheet for settings, value presets for scales, explicit reorder mode.
+
+- Journée: Mesures holds only −/+ rows. A new "Ressenti" section leads with "Ta journée" (large 1–13 buttons) and lists the other scales as compact rows; tapping one opens a sheet, and picking a value closes it.
+- Habitudes, Mesures, Échelles: one line per item with a short summary (goal like `7–9 h`, `Fibonacci`, an `Auto` tag for derived habits). Tap a row or + to edit in a bottom sheet with the basic fields; rare fields sit under "Plus d'options". Archived items fold into "Archivées · n". Drag handles only appear after "Réorganiser". Échelles values come from presets (Fibonacci, 1 à 5, 1 à 10) or "Personnalisée", with a live preview; the range generator is gone from the UI (the server still accepts it). Long help texts are gone.
+- Réglages: plain rows, the 20 h reminder is a switch, CSV exports only live here now.
+- Tendances: one card per measure (average, days recorded, goal, chart) instead of summary cards plus chart cards; a segmented 7/30/90 control; the archived toggle moved to the bottom.
+- Fixed a live bug: reordering Mesures or Échelles always failed with "order is incomplete" once the other kind existed, since the store wanted every measurement id. `ReorderMeasurements` now swaps the given rows among the positions they already hold.
+- Tests: Go store test for subset reorder; Playwright 34 checks on a copy of the live data, no console errors.
+
 ## 2026-12-10 - React SPA revamp: all pages (branch feat/spa)
 
 **2026-12-10 | 16:42**

@@ -2,7 +2,9 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion, type PanInfo } from 'motion/react';
 import { Drawer } from '@base-ui/react/drawer';
 import { type Day, type Draft, type Measurement, draftFrom, fetchDay, saveDraft } from '../api';
+import { Chevron } from '../chrome';
 import { navigate, useLocation } from '../router';
+import { Sheet } from '../sheet';
 import { EASE_OUT, Minus, Plus, RollingValue, Segments } from '../ui';
 import { display, stateOf, stepValue } from '../measure';
 
@@ -116,9 +118,12 @@ export function DayPage() {
   if (!day || !draft) return <main className="px-page" aria-busy="true" />;
 
   const habits = day.habits;
-  const measures = day.measurements;
+  const measures = day.measurements.filter((m) => !m.isScale);
+  const scales = day.measurements.filter((m) => m.isScale);
+  const has = (m: Measurement) => (draft.values.get(m.id) ?? '') !== '';
   const doneCount = habits.filter((h) => draft.done.has(h.id)).length;
-  const filled = measures.filter((m) => (draft.values.get(m.id) ?? '') !== '').length;
+  const filled = measures.filter(has).length;
+  const felt = scales.filter(has).length + (draft.rating === null ? 0 : 1);
   const slide = reduce ? 0 : 28;
 
   return (
@@ -212,21 +217,6 @@ export function DayPage() {
                   {measures.map((m) => {
                     const value = draft.values.get(m.id) ?? '';
                     const setValue = (v: string) => update((d) => ({ ...d, values: new Map(d.values).set(m.id, v) }));
-                    if (m.isScale) {
-                      return (
-                        <fieldset key={m.id} className="px-measure px-scale" data-state={stateOf(m, value)}>
-                          <legend className="px-measure-name"><span className="px-dot" aria-hidden="true" />{m.name}</legend>
-                          <Segments
-                            name={`m_${m.id}`}
-                            label={m.name}
-                            options={m.scale}
-                            value={value}
-                            onChange={setValue}
-                          />
-                          {m.hint && <p className="px-scale-hint">{m.hint}</p>}
-                        </fieldset>
-                      );
-                    }
                     return (
                       <div key={m.id} className="px-measure" data-state={stateOf(m, value)}>
                         <button type="button" className="px-measure-open" onClick={() => setSheet(m)}>
@@ -248,30 +238,53 @@ export function DayPage() {
               </section>
             )}
 
-            <section className="px-section" aria-labelledby="px-rating">
+            <section className="px-section" aria-labelledby="px-felt">
               <div className="px-section-head">
-                <h2 id="px-rating">Ta journée</h2>
-                <p className="px-count">1 très difficile · 13 excellente</p>
+                <h2 id="px-felt">Ressenti</h2>
+                <p className="px-count">{felt} sur {scales.length + 1}</p>
               </div>
-              <Segments
-                name="rating"
-                label="Note de la journée"
-                large
-                options={day.ratings.map((r) => ({ value: String(r), label: String(r) }))}
-                value={draft.rating === null ? '' : String(draft.rating)}
-                onChange={(v) => update((d) => ({ ...d, rating: v === '' ? null : Number(v) }))}
-              />
+              <div className="px-list">
+                <div className="px-hero" data-set={draft.rating !== null || undefined}>
+                  <div className="px-hero-head">
+                    <h3 id="px-rating">Ta journée</h3>
+                    <p>1 difficile · 13 excellente</p>
+                  </div>
+                  <Segments
+                    name="rating"
+                    label="Note de la journée"
+                    large
+                    options={day.ratings.map((r) => ({ value: String(r), label: String(r) }))}
+                    value={draft.rating === null ? '' : String(draft.rating)}
+                    onChange={(v) => update((d) => ({ ...d, rating: v === '' ? null : Number(v) }))}
+                  />
+                </div>
+                {scales.map((m) => {
+                  const value = draft.values.get(m.id) ?? '';
+                  return (
+                    <button key={m.id} type="button" className="px-measure px-scale-row" data-state={stateOf(m, value)} onClick={() => setSheet(m)}>
+                      <span className="px-dot" aria-hidden="true" />
+                      <span className="px-measure-name">{m.name}</span>
+                      <span className="px-scale-value" data-empty={value === '' || undefined}>{value === '' ? '–' : display(value)}</span>
+                      <Chevron />
+                    </button>
+                  );
+                })}
+              </div>
             </section>
           </motion.div>
         </AnimatePresence>
       </main>
 
-      <MeasureSheet
-        measure={sheet}
-        value={sheet ? draft.values.get(sheet.id) ?? '' : ''}
-        onClose={() => setSheet(null)}
-        onChange={(v) => sheet && update((d) => ({ ...d, values: new Map(d.values).set(sheet.id, v) }))}
-      />
+      <Sheet item={sheet} onClose={() => setSheet(null)} title={(m) => m.name}>
+        {(m) => (
+          <MeasureSheetBody
+            m={m}
+            value={draft.values.get(m.id) ?? ''}
+            onClose={() => setSheet(null)}
+            onChange={(v) => update((d) => ({ ...d, values: new Map(d.values).set(m.id, v) }))}
+          />
+        )}
+      </Sheet>
     </>
   );
 }
@@ -322,39 +335,47 @@ function Header({ day, save, onRetry, onPick }: { day: Day; save: SaveState; onR
   );
 }
 
-function MeasureSheet({ measure, value, onClose, onChange }: { measure: Measurement | null; value: string; onClose: () => void; onChange: (v: string) => void }) {
-  const [shown, setShown] = useState<Measurement | null>(measure);
-  useEffect(() => { if (measure) setShown(measure); }, [measure]);
-  const m = measure ?? shown;
+// Numbers get big −/+ buttons; scales get their values. Picking a scale value
+// closes the sheet, since that is the only thing to do there.
+function MeasureSheetBody({ m, value, onClose, onChange }: { m: Measurement; value: string; onClose: () => void; onChange: (v: string) => void }) {
+  if (m.isScale) {
+    return (
+      <>
+        {m.hint && <Drawer.Description className="px-sheet-target">{m.hint}</Drawer.Description>}
+        <div className="px-sheet-scale">
+          <Segments
+            name={`sheet-${m.id}`}
+            label={m.name}
+            large
+            none={false}
+            options={m.scale}
+            value={value}
+            onChange={(v) => { onChange(v); setTimeout(onClose, 260); }}
+          />
+        </div>
+        <div className="px-sheet-actions">
+          <button type="button" className="px-sheet-clear" onClick={() => { onChange(''); onClose(); }}>Effacer</button>
+          <Drawer.Close className="primary-action">OK</Drawer.Close>
+        </div>
+      </>
+    );
+  }
   return (
-    <Drawer.Root open={measure !== null} onOpenChange={(open) => { if (!open) onClose(); }}>
-      <Drawer.Portal>
-        <Drawer.Backdrop className="px-sheet-backdrop" />
-        <Drawer.Viewport className="px-sheet-viewport">
-          <Drawer.Popup className="px-sheet">
-            <span className="px-sheet-grip" aria-hidden="true" />
-            {m && (
-              <>
-                <Drawer.Title className="px-sheet-title">{m.name}</Drawer.Title>
-                {m.targetLabel && <p className="px-sheet-target">{m.targetLabel}</p>}
-                <div className="px-sheet-value">
-                  <span className="px-sheet-number">{display(value)}</span>
-                  {m.unit && <span className="px-sheet-unit">{m.unit}</span>}
-                </div>
-                <div className="px-sheet-stepper">
-                  <button type="button" aria-label={`Diminuer ${m.name}`} onClick={() => onChange(stepValue(m, value, -1))}><Minus /></button>
-                  <button type="button" aria-label={`Augmenter ${m.name}`} onClick={() => onChange(stepValue(m, value, 1))}><Plus /></button>
-                </div>
-                {m.hint && <Drawer.Description className="px-sheet-hint">{m.hint}</Drawer.Description>}
-                <div className="px-sheet-actions">
-                  <button type="button" className="px-sheet-clear" onClick={() => onChange('')}>Effacer</button>
-                  <Drawer.Close className="primary-action">OK</Drawer.Close>
-                </div>
-              </>
-            )}
-          </Drawer.Popup>
-        </Drawer.Viewport>
-      </Drawer.Portal>
-    </Drawer.Root>
+    <>
+      {m.targetLabel && <p className="px-sheet-target">{m.targetLabel}</p>}
+      <div className="px-sheet-value">
+        <span className="px-sheet-number">{display(value)}</span>
+        {m.unit && <span className="px-sheet-unit">{m.unit}</span>}
+      </div>
+      <div className="px-sheet-stepper">
+        <button type="button" aria-label={`Diminuer ${m.name}`} onClick={() => onChange(stepValue(m, value, -1))}><Minus /></button>
+        <button type="button" aria-label={`Augmenter ${m.name}`} onClick={() => onChange(stepValue(m, value, 1))}><Plus /></button>
+      </div>
+      {m.hint && <Drawer.Description className="px-sheet-hint">{m.hint}</Drawer.Description>}
+      <div className="px-sheet-actions">
+        <button type="button" className="px-sheet-clear" onClick={() => onChange('')}>Effacer</button>
+        <Drawer.Close className="primary-action">OK</Drawer.Close>
+      </div>
+    </>
   );
 }

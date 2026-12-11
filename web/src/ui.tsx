@@ -6,8 +6,8 @@ export const EASE_OUT = [0.23, 1, 0.32, 1] as const;
 
 type Option = { value: string; label: string };
 
-export function Segments({ name, label, options, value, onChange, large }: { name: string; label: string; options: Option[]; value: string; onChange: (v: string) => void; large?: boolean }) {
-  const all = useMemo(() => [{ value: '', label: '–' }, ...options], [options]);
+export function Segments({ name, label, options, value, onChange, large, none = true }: { name: string; label: string; options: Option[]; value: string; onChange: (v: string) => void; large?: boolean; none?: boolean }) {
+  const all = useMemo(() => (none ? [{ value: '', label: '–' }, ...options] : options), [options, none]);
   return (
     <div className={`px-segments${large ? ' px-rating' : ''}`} role="radiogroup" aria-label={label}>
       {all.map((o) => (

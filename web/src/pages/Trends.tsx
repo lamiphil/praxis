@@ -1,5 +1,5 @@
 import { Chart, formatNumber, type Series } from '../chart';
-import { Link, PageState } from '../chrome';
+import { Chevron, Link, PageState } from '../chrome';
 import { useQuery, useResource, useTitle } from '../hooks';
 import { navigate, useLocation } from '../router';
 
@@ -28,86 +28,42 @@ export function TrendsPage() {
   const byKey = new Map(data.data.measurements.map((m) => [m.key, m]));
   const empty = data.summaries.length === 0 && !data.rating;
 
+  const card = (s: Summary, series: Series, label: string, goal: string) => (
+    <section key={s.key} className={`trend-card${s.archived ? ' is-archived' : ''}`} aria-labelledby={`chart-${s.key}-title`}>
+      <div className="trend-head">
+        <h2 id={`chart-${s.key}-title`}>{s.name}</h2>
+        <strong className="trend-avg" title="Moyenne">{s.average}</strong>
+      </div>
+      <p className="trend-sub">
+        {s.days} j sur {data.range}{goal && ` · ${goal}`}{s.archived && ' · archivée'}
+      </p>
+      <Chart series={series} dates={dates} label={label} />
+    </section>
+  );
+
   return (
-    <main id="main" className="page trends-page">
-      <section className="section-heading">
-        <div>
-          <p className="eyebrow">{data.range} DERNIERS JOURS</p>
-          <h1>Tendances</h1>
-          <p className="muted">Les jours sans donnée restent vides et ne comptent pas dans les moyennes.</p>
-        </div>
-        <div className="trends-controls">
-          <div className="range-switch" role="group" aria-label="Plage de temps">
-            {data.ranges.map((r) => r.current
-              ? <span key={r.days} className="range-current" aria-current="true">{r.days} j</span>
-              : <Link key={r.days} href={href(r.days, data.showArchived)}>{r.days} j</Link>)}
-          </div>
-          <button type="button" className="archived-toggle" aria-pressed={data.showArchived} onClick={() => navigate(href(data.range, !data.showArchived))}>
-            {data.showArchived ? '✓ Mesures archivées incluses' : 'Inclure les mesures archivées'}
-          </button>
-        </div>
-      </section>
+    <main id="main" className="set-page trends-page">
+      <div className="set-head">
+        <h1>Tendances</h1>
+        <nav className="px-segments trend-range" aria-label="Plage de temps">
+          {data.ranges.map((r) => (
+            <Link key={r.days} href={href(r.days, data.showArchived)} aria-current={r.current ? 'page' : undefined}>{r.days} j</Link>
+          ))}
+        </nav>
+      </div>
 
       {empty ? (
-        <p className="empty">Aucune donnée pour cette période. Ajoute une mesure dans <Link href="/app/measurements">Mesures</Link> ou note la journée.</p>
+        <p className="set-empty">Rien à afficher pour cette période.</p>
       ) : (
         <>
-          {data.rating && rating && (
-            <>
-              <div className="summary-grid">
-                <article className="summary-card">
-                  <span>{data.rating.name} (moyenne)</span>
-                  <strong>{data.rating.average}</strong>
-                  <small>{data.rating.days} jour(s) enregistré(s)</small>
-                </article>
-              </div>
-              <section className="chart-card" aria-labelledby="chart-rating-title">
-                <div className="chart-heading">
-                  <div>
-                    <p className="eyebrow">JOURNÉE</p>
-                    <h2 id="chart-rating-title">{data.rating.name}</h2>
-                  </div>
-                  <span className="goal-key">1 = très difficile · 13 = excellente</span>
-                </div>
-                <Chart series={rating} dates={dates} label="Note de la journée" />
-              </section>
-            </>
-          )}
-
-          {data.summaries.length > 0 && (
-            <>
-              <div className="summary-grid">
-                {data.summaries.map((s) => (
-                  <article key={s.key} className={`summary-card${s.archived ? ' is-archived' : ''}`}>
-                    <span>{s.name} (moyenne)</span>
-                    <strong>{s.average}</strong>
-                    <small>
-                      {s.days} jour(s) enregistré(s){s.targetLabel && ` · ${s.targetLabel}`}
-                      {s.archived && ` · archivée${s.archivedOn ? ` le ${s.archivedOn}` : ''}`}
-                    </small>
-                  </article>
-                ))}
-              </div>
-              {data.summaries.map((s) => {
-                const series = byKey.get(s.key);
-                return series ? (
-                  <section key={s.key} className={`chart-card${s.archived ? ' is-archived' : ''}`} aria-labelledby={`chart-${s.key}-title`}>
-                    <div className="chart-heading">
-                      <div>
-                        <p className="eyebrow">MESURE{s.archived && ' ARCHIVÉE'}</p>
-                        <h2 id={`chart-${s.key}-title`}>{s.name}</h2>
-                      </div>
-                      {s.targetLabel && <span className="goal-key">{s.targetLabel}</span>}
-                    </div>
-                    <Chart series={series} dates={dates} label={`${s.name} des ${data.range} derniers jours`} />
-                  </section>
-                ) : null;
-              })}
-            </>
-          )}
+          {data.rating && rating && card({ ...data.rating, key: 'rating', name: 'Ta journée' }, rating, 'Note de la journée', '1 à 13')}
+          {data.summaries.map((s) => {
+            const series = byKey.get(s.key);
+            return series ? card(s, series, `${s.name} des ${data.range} derniers jours`, s.targetLabel) : null;
+          })}
 
           <details className="data-details">
-            <summary>Voir les valeurs exactes</summary>
+            <summary>Valeurs exactes<Chevron /></summary>
             <div className="table-scroll">
               <table>
                 <thead>
@@ -134,6 +90,9 @@ export function TrendsPage() {
           </details>
         </>
       )}
+      <button type="button" className="set-link archived-toggle" aria-pressed={data.showArchived} onClick={() => navigate(href(data.range, !data.showArchived))}>
+        {data.showArchived ? 'Masquer les archivées' : 'Afficher les archivées'}
+      </button>
     </main>
   );
 }

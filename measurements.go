@@ -631,32 +631,45 @@ func (s *Store) DeleteMeasurement(id int64) error {
 	return tx.Commit()
 }
 
-// ReorderMeasurements accepts an ordered list of user-editable measurement
-// ids. System rows keep their trailing position.
+// ReorderMeasurements accepts an ordered subset of measurement ids (the rows
+// of Mesures, or of Échelles). Those rows swap among the positions they
+// already hold; every other row, system ones included, stays where it is.
 func (s *Store) ReorderMeasurements(ids []int64) error {
-	// Append system ids (ordered by current position) after the user ones so
-	// the stored positions stay consistent with what /measurements shows.
-	if len(systemMeasurementKeys) > 0 {
-		placeholders, systemArgs := systemKeyPlaceholders()
-		rows, err := s.db.Query(
-			"SELECT id FROM measurements WHERE key IN ("+placeholders+") ORDER BY position, id",
-			systemArgs...)
-		if err != nil {
-			return err
-		}
-		defer rows.Close()
-		for rows.Next() {
-			var id int64
-			if err := rows.Scan(&id); err != nil {
-				return err
-			}
-			ids = append(ids, id)
-		}
-		if err := rows.Err(); err != nil {
-			return err
-		}
+	if len(ids) == 0 {
+		return errors.New("order is empty")
 	}
-	return s.reorder("measurements", ids)
+	given := make(map[int64]bool, len(ids))
+	for _, id := range ids {
+		if given[id] {
+			return errors.New("order is invalid")
+		}
+		given[id] = true
+	}
+	rows, err := s.db.Query("SELECT id FROM measurements ORDER BY position, id")
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	full := make([]int64, 0, len(ids))
+	next := 0
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return err
+		}
+		if given[id] {
+			id = ids[next]
+			next++
+		}
+		full = append(full, id)
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	if next != len(ids) {
+		return errors.New("order is invalid")
+	}
+	return s.reorder("measurements", full)
 }
 
 // MeasurementValues returns values of active user-editable measurements between

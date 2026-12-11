@@ -1,7 +1,8 @@
-import { BackLink, Link, PageState } from '../chrome';
-import { ApiForm, SortableList } from '../forms';
+import { useState } from 'react';
+import { PageState } from '../chrome';
 import { formatNumber } from '../chart';
 import { useResource, useTitle } from '../hooks';
+import { Actions, Field, ManagedList, More, Sheet, SheetForm } from '../sheet';
 
 type Habit = {
   id: number; name: string; criterion: string; position: number; activeFrom: string; activeUntil: string;
@@ -13,81 +14,83 @@ type HabitsData = {
   linkCandidates: { id: number; label: string }[]; derivedOps: Option[];
 };
 
+function HabitForm({ habit, isNew, data, onSaved }: { habit: Habit; isNew: boolean; data: HabitsData; onSaved: () => unknown }) {
+  const [linked, setLinked] = useState(habit.derivedMeasurementId != null ? String(habit.derivedMeasurementId) : '');
+  return (
+    <SheetForm action="/api/habits" onSaved={onSaved} label={isNew ? 'Nouvelle habitude' : habit.name}>
+      {isNew ? <input type="hidden" name="position" value={data.nextPosition} /> : <input type="hidden" name="id" value={habit.id} />}
+      {!habit.activeUntil && <input type="hidden" name="active_until" value="" />}
+      <div className="sf-grid">
+        <Field label="Nom" wide><input name="name" defaultValue={habit.name} required maxLength={80} placeholder="ex. Lecture" /></Field>
+        <Field label="Critère" wide><input name="criterion" defaultValue={habit.criterion} maxLength={200} placeholder="ex. 20 pages (optionnel)" /></Field>
+      </div>
+      <More open={linked !== '' || undefined}>
+        <Field label="Active dès"><input name="active_from" type="date" defaultValue={habit.activeFrom || data.today} required /></Field>
+        {habit.activeUntil && <Field label="Archivée le"><input name="active_until" type="date" defaultValue={habit.activeUntil} /></Field>}
+        <Field label="Cochée selon une mesure" wide>
+          <select name="derived_measurement_id" value={linked} onChange={(e) => setLinked(e.target.value)}>
+            <option value="">Non, je la coche moi-même</option>
+            {data.linkCandidates.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
+          </select>
+        </Field>
+        {linked ? (
+          <>
+            <Field label="Si la valeur est">
+              <select name="derived_op" defaultValue={habit.derivedMeasurementId != null ? habit.derivedOp : '<='}>
+                {data.derivedOps.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+              </select>
+            </Field>
+            <Field label="Seuil"><input name="derived_threshold" type="number" step="any" inputMode="decimal" defaultValue={habit.derivedThreshold ?? 0} /></Field>
+          </>
+        ) : (
+          <>
+            <input type="hidden" name="derived_op" value="<=" />
+            <input type="hidden" name="derived_threshold" value="0" />
+          </>
+        )}
+      </More>
+      <Actions>
+        {isNew ? <button type="submit" className="primary-action wide">Ajouter</button> : (
+          <>
+            {habit.activeUntil
+              ? <button type="submit" className="sf-secondary" data-action="/api/habits/reactivate" formNoValidate>Réactiver</button>
+              : <button type="submit" className="sf-secondary" data-action="/api/habits/archive" formNoValidate>Archiver</button>}
+            <button type="submit" className="primary-action">Enregistrer</button>
+          </>
+        )}
+      </Actions>
+    </SheetForm>
+  );
+}
+
+const blank: Habit = { id: 0, name: '', criterion: '', position: 0, activeFrom: '', activeUntil: '', derivedMeasurementId: null, derivedOp: '<=', derivedThreshold: 0 };
+
 export function HabitsPage() {
   useTitle('Habitudes');
   const { data, error, reload } = useResource<HabitsData>('/api/habits');
+  const [open, setOpen] = useState<{ habit: Habit; isNew: boolean } | null>(null);
   if (!data) return <PageState error={error} narrow={false} />;
+  const saved = async () => { setOpen(null); await reload(); };
   const opLabel = (op: string) => data.derivedOps.find((o) => o.value === op)?.label ?? op;
-
+  const measure = (id: number) => data.linkCandidates.find((c) => c.id === id)?.label.split(' (')[0] ?? '';
   return (
-    <main id="main" className="page">
-      <BackLink />
-      <div className="section-heading">
-        <div><h1>Habitudes</h1></div>
-        <a className="text-link" href="/export.csv" download>Exporter en CSV</a>
-      </div>
-
-      <section className="settings-section">
-        <h2>Nouvelle habitude</h2>
-        <ApiForm action="/api/habits" className="habit-form new-habit" onDone={reload} reset aria-label="Nouvelle habitude">
-          <label>Nom<input name="name" required maxLength={80} /></label>
-          <label className="wide">Critère de réussite<input name="criterion" maxLength={200} placeholder="Optionnel" /></label>
-          <input type="hidden" name="position" value={data.nextPosition} />
-          <label>Active dès<input name="active_from" type="date" defaultValue={data.today} required /></label>
-          <button type="submit" data-done="Habitude ajoutée">Ajouter</button>
-        </ApiForm>
-      </section>
-
-      <section className="settings-section">
-        <div className="order-toolbar">
-          <div>
-            <h2>Habitudes existantes</h2>
-            <p className="hint">Glisse la poignée pour changer l’ordre. Il est enregistré dès que tu lâches.</p>
-          </div>
-        </div>
-        <SortableList items={data.habits} endpoint="/api/habits/reorder" onSaved={reload}>
-          {(habit, handle) => {
-            const derived = habit.derivedMeasurementId != null;
-            return (
-              <ApiForm action="/api/habits" className="habit-form sortable-habit" onDone={reload} aria-label={habit.name}>
-                {handle}
-                <input type="hidden" name="id" value={habit.id} />
-                <label>Nom<input name="name" defaultValue={habit.name} required maxLength={80} /></label>
-                <label className="wide">Critère de réussite<input name="criterion" defaultValue={habit.criterion} maxLength={200} /></label>
-                <button type="submit">Enregistrer</button>
-                <details className="habit-advanced" data-archived={habit.activeUntil ? '' : undefined}>
-                  <summary>Dates et archivage{habit.activeUntil && ` · archivée le ${habit.activeUntil}`}</summary>
-                  <div className="habit-advanced-body">
-                    <label>Active dès<input name="active_from" type="date" defaultValue={habit.activeFrom} required /></label>
-                    <label>Archivée le<input name="active_until" type="date" defaultValue={habit.activeUntil} /></label>
-                    {habit.activeUntil ? (
-                      <button type="submit" className="secondary" data-action="/api/habits/reactivate" data-done="Habitude réactivée" formNoValidate>Réactiver</button>
-                    ) : (
-                      <button type="submit" className="secondary" data-action="/api/habits/archive" data-done="Habitude archivée" formNoValidate>Archiver aujourd’hui</button>
-                    )}
-                  </div>
-                </details>
-                <details className="habit-advanced" open={derived || undefined}>
-                  <summary>Lier à une mesure{derived && ` · ${opLabel(habit.derivedOp)} ${formatNumber(habit.derivedThreshold ?? 0)}`}</summary>
-                  <div className="habit-advanced-body">
-                    <label>Mesure<select name="derived_measurement_id" defaultValue={habit.derivedMeasurementId ?? ''}>
-                      <option value="">— Non liée —</option>
-                      {data.linkCandidates.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
-                    </select></label>
-                    <label>Opérateur<select name="derived_op" defaultValue={derived ? habit.derivedOp : '<='}>
-                      {data.derivedOps.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-                    </select></label>
-                    <label>Seuil<input name="derived_threshold" type="number" step="any" inputMode="decimal" defaultValue={derived ? habit.derivedThreshold ?? 0 : 0} placeholder="0" /></label>
-                  </div>
-                  <p className="hint">L’habitude disparaît de la Journée. Elle est marquée réussie quand la valeur enregistrée satisfait le critère. Pour qu’un champ vide compte, la mesure doit avoir une valeur par défaut.</p>
-                </details>
-              </ApiForm>
-            );
-          }}
-        </SortableList>
-        {data.habits.length === 0 && <p className="empty">Aucune habitude pour le moment.</p>}
-        <p className="hint">Ouvre « Dates et archivage » pour modifier la période. Un changement de sens doit devenir une nouvelle habitude. Les mesures se gèrent dans <Link href="/app/measurements">Mesures</Link>.</p>
-      </section>
-    </main>
+    <>
+      <ManagedList
+        title="Habitudes"
+        addLabel="Ajouter une habitude"
+        items={data.habits.filter((h) => !h.activeUntil)}
+        archived={data.habits.filter((h) => h.activeUntil)}
+        meta={(h) => (h.derivedMeasurementId != null
+          ? <span className="set-tag" title={`${measure(h.derivedMeasurementId)} ${opLabel(h.derivedOp)} ${formatNumber(h.derivedThreshold ?? 0)}`}>Auto</span>
+          : null)}
+        onOpen={(habit) => setOpen({ habit, isNew: false })}
+        onAdd={() => setOpen({ habit: blank, isNew: true })}
+        reorderEndpoint="/api/habits/reorder"
+        reload={reload}
+      />
+      <Sheet item={open} onClose={() => setOpen(null)} title={(o) => (o.isNew ? 'Nouvelle habitude' : o.habit.name)} form>
+        {(o) => <HabitForm key={o.isNew ? 'new' : o.habit.id} habit={o.habit} isNew={o.isNew} data={data} onSaved={saved} />}
+      </Sheet>
+    </>
   );
 }

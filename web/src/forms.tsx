@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Reorder, useDragControls, type DragControls } from 'motion/react';
 import { postForm } from './api';
 
@@ -24,43 +24,12 @@ export function StatusText({ status }: { status: Status }) {
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
-// A form posted with fetch. A submit button can point elsewhere with
-// data-action (archive, delete…) and set its own confirmation text with data-done.
-export function ApiForm({ action, className, onDone, reset, children, ...rest }: {
-  action: string; className?: string; onDone: () => unknown; reset?: boolean; children: ReactNode;
-  'aria-label'?: string;
-}) {
-  const [status, setStatus] = useStatus();
-  const onSubmit = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    const form = event.currentTarget;
-    const submitter = (event.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null;
-    const params = new URLSearchParams();
-    new FormData(form).forEach((value, key) => params.append(key, String(value)));
-    setStatus({ kind: 'saving', message: '' });
-    try {
-      await postForm(submitter?.dataset.action ?? action, params);
-      if (reset) form.reset();
-      setStatus({ kind: 'saved', message: submitter?.dataset.done ?? 'Enregistré' });
-      await onDone();
-    } catch (e) {
-      setStatus({ kind: 'error', message: message(e) });
-    }
-  };
-  return (
-    <form className={className} onSubmit={onSubmit} aria-busy={status.kind === 'saving'} {...rest}>
-      {children}
-      <StatusText status={status} />
-    </form>
-  );
-}
-
 type Item = { id: number; name: string };
 
 // Drag-and-drop list: drag the handle (or use the arrow keys on it); the new
 // order is saved as soon as the item is dropped.
-export function SortableList<T extends Item>({ items, endpoint, onSaved, children }: {
-  items: T[]; endpoint: string; onSaved: () => unknown;
+export function SortableList<T extends Item>({ items, tail = [], endpoint, onSaved, children }: {
+  items: T[]; tail?: number[]; endpoint: string; onSaved: () => unknown;
   children: (item: T, handle: ReactNode) => ReactNode;
 }) {
   const serverOrder = items.map((item) => item.id).join(',');
@@ -72,7 +41,7 @@ export function SortableList<T extends Item>({ items, endpoint, onSaved, childre
     if (next.join(',') === serverOrder) return;
     setStatus({ kind: 'saving', message: '' });
     try {
-      await postForm(endpoint, new URLSearchParams({ order: next.join(',') }));
+      await postForm(endpoint, new URLSearchParams({ order: [...next, ...tail].join(',') }));
       setStatus({ kind: 'saved', message: 'Ordre enregistré' });
       await onSaved();
     } catch (e) {
@@ -93,7 +62,7 @@ export function SortableList<T extends Item>({ items, endpoint, onSaved, childre
   return (
     <>
       <StatusText status={status} />
-      <Reorder.Group as="div" axis="y" values={order} onReorder={setOrder} className="settings-list">
+      <Reorder.Group as="div" axis="y" values={order} onReorder={setOrder} className="px-list sort-list">
         {order.map((id) => {
           const item = byId.get(id);
           return item ? (
@@ -117,7 +86,7 @@ function SortableItem({ id, onDrop, children }: { id: number; onDrop: () => void
       dragListener={false}
       dragControls={controls}
       onDragEnd={onDrop}
-      whileDrag={{ scale: 1.01, boxShadow: 'var(--shadow-md)' }}
+      whileDrag={{ scale: 1.02, boxShadow: 'var(--shadow-md)', zIndex: 2 }}
     >
       {children(controls)}
     </Reorder.Item>
@@ -139,7 +108,7 @@ function Handle({ name, controls, onMove }: { name: string; controls: DragContro
         }
       }}
     >
-      ⠿
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9h14M5 15h14" /></svg>
     </button>
   );
 }
