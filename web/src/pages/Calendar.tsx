@@ -87,8 +87,8 @@ export function CalendarPage() {
         </motion.div>
       </AnimatePresence>
       <div className="legend" aria-hidden="true">
-        <span><i className="swatch rated" /> Notée</span>
-        <span><i className="swatch unrated" /> Sans note</span>
+        <span><i className="swatch complete" /> Complète</span>
+        <span><i className="swatch partial" /> Échelles incomplètes</span>
         <span><i className="swatch" /> Non enregistrée</span>
       </div>
     </main>

@@ -2,7 +2,7 @@
 <html lang="fr">
 <head>
 {{template "head" "Tendances"}}
-  <script src="/static/trends.js?v=4" defer></script>
+  <script src="/static/trends.js?v=5" defer></script>
 </head>
 <body>
 {{template "nav" "trends"}}
@@ -30,28 +30,8 @@
       </div>
     </section>
 
-    {{if or .Summaries .Rating}}
+    {{if .Summaries}}
     <script id="trend-data" type="application/json">{{.Data}}</script>
-
-    {{with .Rating}}
-    <div class="summary-grid">
-      <article class="summary-card">
-        <span>{{.Name}} (moyenne)</span>
-        <strong>{{.Average}}</strong>
-        <small>{{.Days}} jour(s) enregistré(s)</small>
-      </article>
-    </div>
-    <section class="chart-card" aria-labelledby="chart-rating-title">
-      <div class="chart-heading">
-        <div>
-          <p class="eyebrow">JOURNÉE</p>
-          <h2 id="chart-rating-title">{{.Name}}</h2>
-        </div>
-        <span class="goal-key">1 = très difficile · 13 = excellente</span>
-      </div>
-      <div class="chart" data-chart="__rating__" role="img" aria-label="Note de la journée"></div>
-    </section>
-    {{end}}
 
     {{if .Summaries}}
     <div class="summary-grid">
@@ -85,7 +65,6 @@
           <thead>
             <tr>
               <th>Date</th>
-              {{if .Rating}}<th>Note</th>{{end}}
               {{range .Summaries}}<th>{{.Name}}{{if .Archived}} (archivée){{end}}</th>{{end}}
             </tr>
           </thead>

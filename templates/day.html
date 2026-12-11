@@ -86,15 +86,6 @@
       </fieldset>
       {{end}}
 
-      <fieldset class="rating-fieldset day-block">
-        <legend><span class="legend-title">Comment était ta journée?</span></legend>
-        <div class="rating-options">
-          <label><input type="radio" name="rating" value="" {{if .NoneSelected}}checked{{end}}><span><span aria-hidden="true">—</span><span class="visually-hidden">Sans note</span></span></label>
-          {{range .Ratings}}<label><input type="radio" name="rating" value="{{.Value}}" {{if .Selected}}checked{{end}}><span>{{.Value}}</span></label>{{end}}
-        </div>
-        <p class="hint">1 = très difficile · 13 = excellente</p>
-      </fieldset>
-
       <div class="save-bar">
         <button class="primary-action" type="submit">Enregistrer la journée</button>
       </div>

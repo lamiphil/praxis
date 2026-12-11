@@ -45,19 +45,12 @@ type App struct {
 	sendPush        func(context.Context, PushSubscription, []byte) (int, error)
 }
 
-type ratingOption struct {
-	Value    int
-	Selected bool
-}
-
 type dayPage struct {
 	Day          Day
 	Today        string
 	Previous     string
 	Next         string
 	CanGoNext    bool
-	NoneSelected bool
-	Ratings      []ratingOption
 	Measurements []measurementView
 }
 
@@ -72,7 +65,6 @@ type measurementView struct {
 	Scale        []scaleOption `json:"scale"`
 	ScaleList    string        `json:"scaleList"`
 	IsScale      bool          `json:"isScale"`
-	IsSystem     bool          `json:"isSystem"`
 	Step         string        `json:"step"`
 	Min          string        `json:"min"`
 	Max          string        `json:"max"`
@@ -111,7 +103,6 @@ type measurementsPage struct {
 
 type scalesPage struct {
 	Scales []measurementView `json:"scales"`
-	System []measurementView `json:"system"`
 	New    measurementView   `json:"new"`
 }
 
@@ -171,15 +162,9 @@ type trendMeasurement struct {
 	ArchivedOn string     `json:"archivedOn,omitempty"`
 }
 
-// trendRating carries the day rating (1–13) per date, with nil for gaps.
-type trendRating struct {
-	Values []*int `json:"values"`
-}
-
 type trendData struct {
 	Dates        []string           `json:"dates"`
 	Measurements []trendMeasurement `json:"measurements"`
-	Rating       *trendRating       `json:"rating,omitempty"`
 }
 
 type trendSummary struct {
@@ -201,7 +186,6 @@ type trendRange struct {
 type trendsPage struct {
 	Data         template.JS    `json:"-"`
 	Summaries    []trendSummary `json:"summaries"`
-	Rating       *trendSummary  `json:"rating"`
 	Range        int            `json:"range"`
 	ShowArchived bool           `json:"showArchived"`
 	Ranges       []trendRange   `json:"ranges"`
@@ -472,10 +456,6 @@ func (a *App) buildDayPage(date string) (dayPage, int, error) {
 	if err != nil {
 		return dayPage{}, http.StatusInternalServerError, err
 	}
-	ratings := make([]ratingOption, 0, 6)
-	for _, value := range []int{1, 2, 3, 5, 8, 13} {
-		ratings = append(ratings, ratingOption{Value: value, Selected: day.Rating != nil && *day.Rating == value})
-	}
 	next := parsed.AddDate(0, 0, 1).Format("2006-01-02")
 	return dayPage{
 		Day:          day,
@@ -483,8 +463,6 @@ func (a *App) buildDayPage(date string) (dayPage, int, error) {
 		Previous:     parsed.AddDate(0, 0, -1).Format("2006-01-02"),
 		Next:         next,
 		CanGoNext:    next <= today,
-		NoneSelected: day.Rating == nil,
-		Ratings:      ratings,
 		Measurements: dayMeasurementViews(day.Measurements),
 	}, 0, nil
 }
@@ -505,14 +483,6 @@ func (a *App) saveDayForm(r *http.Request) (string, error) {
 		return "", errors.New("requête invalide")
 	}
 	date := r.FormValue("date")
-	var rating *int
-	if raw := r.FormValue("rating"); raw != "" {
-		value, err := strconv.Atoi(raw)
-		if err != nil {
-			return "", errors.New("note invalide")
-		}
-		rating = &value
-	}
 	values := make(map[int64]*float64)
 	for _, raw := range r.Form["measurement"] {
 		id, err := strconv.ParseInt(raw, 10, 64)
@@ -533,7 +503,7 @@ func (a *App) saveDayForm(r *http.Request) (string, error) {
 		}
 		doneIDs[id] = true
 	}
-	if err := a.store.SaveDay(date, a.today(), rating, values, doneIDs); err != nil {
+	if err := a.store.SaveDay(date, a.today(), values, doneIDs); err != nil {
 		return "", err
 	}
 	return date, nil
@@ -575,9 +545,9 @@ func (a *App) buildCalendar(month string) (calendarPage, int, error) {
 		date := time.Date(first.Year(), first.Month(), day, 0, 0, 0, 0, a.location).Format("2006-01-02")
 		status := "missing"
 		if saved := statuses[date]; saved.Saved {
-			status = "unrated"
-			if saved.Rated {
-				status = "rated"
+			status = "partial"
+			if saved.Complete {
+				status = "complete"
 			}
 		}
 		cells = append(cells, calendarCell{
@@ -655,10 +625,6 @@ func (a *App) buildTrends(rangeParam string, showArchived bool) (trendsPage, tre
 	if err != nil {
 		return trendsPage{}, trendData{}, err
 	}
-	ratings, err := a.store.RatingTrend(fromISO, todayISO)
-	if err != nil {
-		return trendsPage{}, trendData{}, err
-	}
 
 	data := trendData{Dates: make([]string, rangeDays)}
 	dateIndex := make(map[string]int, rangeDays)
@@ -721,29 +687,6 @@ func (a *App) buildTrends(rangeParam string, showArchived bool) (trendsPage, tre
 			}
 		}
 		page.Summaries = append(page.Summaries, summary)
-	}
-
-	if len(ratings) > 0 {
-		ratingValues := make([]*int, rangeDays)
-		var ratingSum, ratingDays int
-		for _, point := range ratings {
-			idx, ok := dateIndex[point.Date]
-			if !ok {
-				continue
-			}
-			v := point.Rating
-			ratingValues[idx] = &v
-			ratingSum += v
-			ratingDays++
-		}
-		if ratingDays > 0 {
-			data.Rating = &trendRating{Values: ratingValues}
-			page.Rating = &trendSummary{
-				Key: "__rating__", Name: "Note de la journée",
-				Average: strconv.FormatFloat(float64(ratingSum)/float64(ratingDays), 'f', 1, 64),
-				Days:    ratingDays,
-			}
-		}
 	}
 
 	for _, n := range []int{7, 30, 90} {
@@ -947,17 +890,8 @@ func (a *App) buildScales() (scalesPage, error) {
 	for _, m := range scales {
 		views = append(views, newMeasurementView(m, nil))
 	}
-	system, err := a.store.SystemScales()
-	if err != nil {
-		return scalesPage{}, err
-	}
-	systemViews := make([]measurementView, 0, len(system))
-	for _, m := range system {
-		systemViews = append(systemViews, newMeasurementView(m, nil))
-	}
 	return scalesPage{
 		Scales: views,
-		System: systemViews,
 		New:    newMeasurementView(Measurement{Kind: KindScale, Step: 1}, nil),
 	}, nil
 }
@@ -1147,19 +1081,14 @@ func (a *App) exportCSV(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/csv; charset=utf-8")
 	w.Header().Set("Content-Disposition", "attachment; filename=praxis.csv")
 	writer := csv.NewWriter(w)
-	_ = writer.Write([]string{"date", "note", "habitude", "faite", "sommeil_heures", "cafes"})
+	_ = writer.Write([]string{"date", "habitude", "faite", "sommeil_heures", "cafes"})
 	for _, row := range rows {
-		rating := ""
-		if row.Rating != nil {
-			rating = strconv.Itoa(*row.Rating)
-		}
 		done := ""
 		if row.Done != nil {
 			done = strconv.FormatBool(*row.Done)
 		}
 		_ = writer.Write([]string{
 			row.Date,
-			rating,
 			row.Habit,
 			done,
 			formatOptionalNumber(row.SleepHours),
@@ -1410,7 +1339,7 @@ func newMeasurementView(m Measurement, value *float64) measurementView {
 	}
 	view := measurementView{
 		ID: m.ID, Key: m.Key, Name: m.Name, Unit: m.Unit, Hint: m.Hint,
-		Kind: kind, IsScale: kind == KindScale, IsSystem: m.IsSystem(), ScaleList: formatScaleList(m.ScaleValues),
+		Kind: kind, IsScale: kind == KindScale, ScaleList: formatScaleList(m.ScaleValues),
 		Step: formatNumber(m.Step), Min: min, Max: max,
 		TargetMin: formatOptionalNumber(m.TargetMin), TargetMax: formatOptionalNumber(m.TargetMax),
 		DefaultValue: formatOptionalNumber(m.DefaultValue), HasDefault: m.DefaultValue != nil,

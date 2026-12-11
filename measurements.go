@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"math"
-	"sort"
 	"strconv"
 	"strings"
 )
@@ -19,14 +18,6 @@ const (
 	KindNumeric = "numeric"
 	KindScale   = "scale"
 )
-
-// systemMeasurementKeys lists measurement rows the user must not edit through
-// /measurements or see as regular measurement cards. They back a built-in
-// concept (the day rating) through the generic scale machinery.
-var systemMeasurementKeys = map[string]bool{"note-journee": true}
-
-// isSystemMeasurement is true for a measurement row that backs a built-in concept.
-func isSystemMeasurement(key string) bool { return systemMeasurementKeys[key] }
 
 // Measurement is a user-defined daily value. Numeric values must be a multiple of
 // Step between Min and Max. Scale values must appear in ScaleValues verbatim.
@@ -55,9 +46,6 @@ type Measurement struct {
 
 // IsScale reports whether the measurement is a scale measurement.
 func (m Measurement) IsScale() bool { return m.Kind == KindScale }
-
-// IsSystem reports whether this row backs a built-in concept (not user-editable).
-func (m Measurement) IsSystem() bool { return isSystemMeasurement(m.Key) }
 
 type DayMeasurement struct {
 	Measurement
@@ -124,17 +112,15 @@ CREATE TABLE IF NOT EXISTS schema_markers (
 );`
 
 // Legacy day columns stay in days so a rollback to v0.5.x keeps reading sleep,
-// coffee and rating. They mirror the "sommeil", "cafes" and "note-journee" values.
+// coffee. They mirror the "sommeil" and "cafes" values. The day rating used to
+// live in days.rating; since v0.9.0 it is the ordinary "note-journee" scale.
 const legacyBackfill = `
 INSERT OR IGNORE INTO measurement_values (day_date, measurement_id, value)
 SELECT d.date, m.id, d.sleep_minutes / 60.0 FROM days d JOIN measurements m ON m.key = 'sommeil'
 WHERE d.sleep_minutes IS NOT NULL;
 INSERT OR IGNORE INTO measurement_values (day_date, measurement_id, value)
 SELECT d.date, m.id, d.coffee_count FROM days d JOIN measurements m ON m.key = 'cafes'
-WHERE d.coffee_count IS NOT NULL;
-INSERT OR IGNORE INTO measurement_values (day_date, measurement_id, value)
-SELECT d.date, m.id, d.rating FROM days d JOIN measurements m ON m.key = 'note-journee'
-WHERE d.rating IS NOT NULL;`
+WHERE d.coffee_count IS NOT NULL;`
 
 const legacyMirror = `
 UPDATE days SET
@@ -150,17 +136,6 @@ UPDATE days SET
     WHERE m.key = 'cafes' AND v.day_date = days.date AND v.value BETWEEN 0 AND 20
       AND v.value = CAST(v.value AS INTEGER))
 WHERE date = ?`
-
-// ratingMirror pulls the current note-journee value into days.rating for the
-// given date. Kept as a separate statement so the rating-via-measurement path
-// updates days.rating too (and v0.5.x rollback keeps seeing the rating).
-const ratingMirror = `
-UPDATE days SET rating = (
-  SELECT CAST(v.value AS INTEGER)
-  FROM measurement_values v JOIN measurements m ON m.id = v.measurement_id
-  WHERE m.key = 'note-journee' AND v.day_date = days.date
-    AND v.value IN (1, 2, 3, 5, 8, 13)
-) WHERE date = ?`
 
 func (s *Store) migrateMeasurements() error {
 	if _, err := s.db.Exec(measurementSchema); err != nil {
@@ -211,9 +186,8 @@ VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, (SELECT COALESCE(MAX(position), 0) + 1 FROM m
 			return err
 		}
 	}
-	// v0.6.0: seed the "note-journee" scale measurement that backs the day
-	// rating. It is a system row, hidden from /measurements and from the
-	// Journée / Tendances measurement loops.
+	// v0.6.0: seed the "note-journee" scale for the day rating. Since v0.9.0
+	// it is an ordinary scale the user can edit, reorder, archive or delete.
 	var ratingSeeded int
 	if err := tx.QueryRow("SELECT COUNT(*) FROM schema_markers WHERE name = 'seed_note_journee'").Scan(&ratingSeeded); err != nil {
 		return err
@@ -226,7 +200,7 @@ VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, (SELECT COALESCE(MAX(position), 0) + 1 FROM m
 		}
 		if _, err := tx.Exec(`
 INSERT OR IGNORE INTO measurements (key, name, unit, kind, scale_values, step, min_value, max_value, hint, position, reminder)
-VALUES ('note-journee', 'Note de la journée', '', 'scale', ?, 1, 1, 13, '1 = très difficile · 13 = excellente',
+VALUES ('note-journee', 'Ta journée', '', 'scale', ?, 1, 1, 13, '1 = très difficile · 13 = excellente',
         (SELECT COALESCE(MAX(position), 0) + 1 FROM measurements), 0)`, encoded); err != nil {
 			return fmt.Errorf("seed note-journee measurement: %w", err)
 		}
@@ -236,6 +210,98 @@ VALUES ('note-journee', 'Note de la journée', '', 'scale', ?, 1, 1, 13, '1 = tr
 	}
 	if _, err := tx.Exec(legacyBackfill); err != nil {
 		return fmt.Errorf("backfill measurements: %w", err)
+	}
+	if err := ratingAsScale(tx); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	return s.dropDayRating()
+}
+
+// ratingAsScale (v0.9.0) turns the day rating into an ordinary scale: every
+// days.rating value is copied into the "note-journee" scale, which is renamed
+// "Ta journée" and moved first. Runs once; dropDayRating then removes the column.
+func ratingAsScale(tx *sql.Tx) error {
+	var done int
+	if err := tx.QueryRow("SELECT COUNT(*) FROM schema_markers WHERE name = 'rating_as_scale'").Scan(&done); err != nil {
+		return err
+	}
+	if done > 0 {
+		return nil
+	}
+	var hasRating int
+	if err := tx.QueryRow("SELECT COUNT(*) FROM pragma_table_info('days') WHERE name = 'rating'").Scan(&hasRating); err != nil {
+		return err
+	}
+	if hasRating > 0 {
+		if _, err := tx.Exec(`
+INSERT INTO measurement_values (day_date, measurement_id, value)
+SELECT d.date, m.id, d.rating FROM days d JOIN measurements m ON m.key = 'note-journee'
+WHERE d.rating IS NOT NULL
+ON CONFLICT(day_date, measurement_id) DO UPDATE SET value = excluded.value`); err != nil {
+			return fmt.Errorf("copy day ratings: %w", err)
+		}
+	}
+	for _, stmt := range []string{
+		"UPDATE measurements SET name = 'Ta journée' WHERE key = 'note-journee' AND name = 'Note de la journée'",
+		"UPDATE measurements SET position = position + 1 WHERE key <> 'note-journee'",
+		"UPDATE measurements SET position = (SELECT COALESCE(MIN(position), 2) - 1 FROM measurements WHERE key <> 'note-journee') WHERE key = 'note-journee'",
+		"INSERT INTO schema_markers (name) VALUES ('rating_as_scale')",
+	} {
+		if _, err := tx.Exec(stmt); err != nil {
+			return fmt.Errorf("rating as scale: %w", err)
+		}
+	}
+	return nil
+}
+
+// dropDayRating rebuilds days without the rating column. SQLite cannot drop
+// it in place because a table CHECK uses it. Foreign keys are off during the
+// rebuild so dropping the old table does not cascade into habit and
+// measurement values; the store has a single connection, so the pragma
+// applies to the statements below.
+func (s *Store) dropDayRating() error {
+	var hasRating int
+	if err := s.db.QueryRow("SELECT COUNT(*) FROM pragma_table_info('days') WHERE name = 'rating'").Scan(&hasRating); err != nil {
+		return err
+	}
+	if hasRating == 0 {
+		return nil
+	}
+	if _, err := s.db.Exec("PRAGMA foreign_keys = OFF"); err != nil {
+		return err
+	}
+	defer s.db.Exec("PRAGMA foreign_keys = ON")
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	for _, stmt := range []string{
+		`CREATE TABLE days_new (
+    date TEXT PRIMARY KEY,
+    sleep_minutes INTEGER,
+    coffee_count INTEGER,
+    updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CHECK (sleep_minutes IS NULL OR (sleep_minutes BETWEEN 0 AND 1440 AND sleep_minutes % 15 = 0)),
+    CHECK (coffee_count IS NULL OR coffee_count BETWEEN 0 AND 20)
+)`,
+		"INSERT INTO days_new (date, sleep_minutes, coffee_count, updated_at) SELECT date, sleep_minutes, coffee_count, updated_at FROM days",
+		"DROP TABLE days",
+		"ALTER TABLE days_new RENAME TO days",
+	} {
+		if _, err := tx.Exec(stmt); err != nil {
+			return fmt.Errorf("drop days.rating: %w", err)
+		}
+	}
+	var broken int
+	if err := tx.QueryRow("SELECT COUNT(*) FROM pragma_foreign_key_check").Scan(&broken); err != nil {
+		return err
+	}
+	if broken > 0 {
+		return fmt.Errorf("drop days.rating: %d broken foreign keys", broken)
 	}
 	return tx.Commit()
 }
@@ -274,36 +340,20 @@ func scanMeasurement(row rowScanner, extra ...any) (Measurement, error) {
 	return m, nil
 }
 
-// systemKeyPlaceholders returns a comma-separated list of ? placeholders and
-// the matching args for exclusion queries.
-func systemKeyPlaceholders() (string, []any) {
-	keys := make([]string, 0, len(systemMeasurementKeys))
-	for key := range systemMeasurementKeys {
-		keys = append(keys, key)
-	}
-	sort.Strings(keys)
-	placeholders := strings.TrimRight(strings.Repeat("?,", len(keys)), ",")
-	args := make([]any, len(keys))
-	for i, key := range keys {
-		args[i] = key
-	}
-	return placeholders, args
-}
-
 // Measurements returns every user-editable definition, archived ones included,
-// in display order. System rows (the day rating mirror) are hidden.
+// in display order.
 func (s *Store) Measurements() ([]Measurement, error) {
 	return s.measurementsFiltered("")
 }
 
 // NumericMeasurements returns user-editable numeric definitions in display
-// order. Scale rows and system rows are excluded.
+// order. Scale rows are excluded.
 func (s *Store) NumericMeasurements() ([]Measurement, error) {
 	return s.measurementsFiltered(KindNumeric)
 }
 
 // LinkableMeasurements returns every user-editable measurement (numeric or
-// scale) in display order. System rows are excluded. Callers still have to
+// scale) in display order. Callers still have to
 // filter out archived rows and rows without a default_value before offering
 // them as habit-link candidates.
 func (s *Store) LinkableMeasurements() ([]Measurement, error) {
@@ -311,44 +361,18 @@ func (s *Store) LinkableMeasurements() ([]Measurement, error) {
 }
 
 // Scales returns user-editable scale definitions in display order. Numeric
-// rows and system rows are excluded.
+// rows are excluded.
 func (s *Store) Scales() ([]Measurement, error) {
 	return s.measurementsFiltered(KindScale)
 }
 
-// SystemScales returns scale rows backed by Praxis itself (e.g. the
-// `note-journee` mirror of the day rating). They are shown read-only on
-// /scales so the user can see which built-in scales exist.
-func (s *Store) SystemScales() ([]Measurement, error) {
-	placeholders, args := systemKeyPlaceholders()
-	rows, err := s.db.Query(`SELECT `+measurementColumns+`,
-       (SELECT COUNT(*) FROM measurement_values v WHERE v.measurement_id = m.id)
-FROM measurements m WHERE m.kind = 'scale' AND m.key IN (`+placeholders+`)
-ORDER BY m.position, m.id`, args...)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var result []Measurement
-	for rows.Next() {
-		var count int
-		m, err := scanMeasurement(rows, &count)
-		if err != nil {
-			return nil, err
-		}
-		m.ValueCount = count
-		result = append(result, m)
-	}
-	return result, rows.Err()
-}
-
 func (s *Store) measurementsFiltered(kind string) ([]Measurement, error) {
-	placeholders, args := systemKeyPlaceholders()
+	var args []any
 	query := `SELECT ` + measurementColumns + `,
        (SELECT COUNT(*) FROM measurement_values v WHERE v.measurement_id = m.id)
-FROM measurements m WHERE m.key NOT IN (` + placeholders + `)`
+FROM measurements m`
 	if kind != "" {
-		query += ` AND m.kind = ?`
+		query += ` WHERE m.kind = ?`
 		args = append(args, kind)
 	}
 	query += ` ORDER BY m.position, m.id`
@@ -372,10 +396,9 @@ FROM measurements m WHERE m.key NOT IN (` + placeholders + `)`
 
 // ActiveMeasurements returns non-archived user-editable definitions in display order.
 func (s *Store) ActiveMeasurements() ([]Measurement, error) {
-	placeholders, args := systemKeyPlaceholders()
-	rows, err := s.db.Query(`SELECT `+measurementColumns+`
-FROM measurements m WHERE m.archived_at IS NULL AND m.key NOT IN (`+placeholders+`)
-ORDER BY m.position, m.id`, args...)
+	rows, err := s.db.Query(`SELECT ` + measurementColumns + `
+FROM measurements m WHERE m.archived_at IS NULL
+ORDER BY m.position, m.id`)
 	if err != nil {
 		return nil, err
 	}
@@ -391,24 +414,20 @@ ORDER BY m.position, m.id`, args...)
 	return result, rows.Err()
 }
 
-// MeasurementByKey returns a single measurement row by key, system rows included.
+// MeasurementByKey returns a single measurement row by key.
 // Returns sql.ErrNoRows if the row does not exist.
 func (s *Store) MeasurementByKey(key string) (Measurement, error) {
 	return scanMeasurement(s.db.QueryRow(`SELECT `+measurementColumns+` FROM measurements m WHERE m.key = ?`, key))
 }
 
 // dayMeasurements lists active definitions plus archived ones holding a value
-// on date, so editing an old day never hides recorded data. System rows (the
-// day rating mirror) are excluded; the Journée page renders the rating
-// through its dedicated fieldset.
+// on date, so editing an old day never hides recorded data.
 func (s *Store) dayMeasurements(date string) ([]DayMeasurement, error) {
-	placeholders, systemArgs := systemKeyPlaceholders()
-	args := append([]any{date}, systemArgs...)
 	rows, err := s.db.Query(`SELECT `+measurementColumns+`, v.value
 FROM measurements m
 LEFT JOIN measurement_values v ON v.measurement_id = m.id AND v.day_date = ?
-WHERE m.key NOT IN (`+placeholders+`) AND (m.archived_at IS NULL OR v.value IS NOT NULL)
-ORDER BY m.position, m.id`, args...)
+WHERE m.archived_at IS NULL OR v.value IS NOT NULL
+ORDER BY m.position, m.id`, date)
 	if err != nil {
 		return nil, err
 	}
@@ -472,10 +491,7 @@ ON CONFLICT(day_date, measurement_id) DO UPDATE SET value = excluded.value`, dat
 			return err
 		}
 	}
-	if _, err := tx.Exec(legacyMirror, date); err != nil {
-		return err
-	}
-	_, err := tx.Exec(ratingMirror, date)
+	_, err := tx.Exec(legacyMirror, date)
 	return err
 }
 
@@ -529,17 +545,13 @@ func (s *Store) SaveMeasurement(m Measurement) error {
 			return err
 		}
 		// The reminder column is left at its DEFAULT (0) since v0.4.0: the reminder is now global.
-		// New user measurements inherit the next position from the user-visible set,
-		// so adding one keeps positions contiguous even when system rows exist.
-		placeholders, systemArgs := systemKeyPlaceholders()
-		nextArgs := append([]any{key, m.Name, m.Unit, m.Kind, encodedScale, m.Step, m.Min, m.Max,
-			nullableFloat(m.TargetMin), nullableFloat(m.TargetMax), nullableFloat(m.DefaultValue), m.Hint}, systemArgs...)
-		nextArgs = append(nextArgs, m.Archived)
+		nextArgs := []any{key, m.Name, m.Unit, m.Kind, encodedScale, m.Step, m.Min, m.Max,
+			nullableFloat(m.TargetMin), nullableFloat(m.TargetMax), nullableFloat(m.DefaultValue), m.Hint, m.Archived}
 		if _, err := tx.Exec(`
 INSERT INTO measurements (key, name, unit, kind, scale_values, step, min_value, max_value,
   target_min, target_max, default_value, hint, position, archived_at)
 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
-  (SELECT COALESCE(MAX(position), 0) + 1 FROM measurements WHERE key NOT IN (`+placeholders+`)),
+  (SELECT COALESCE(MAX(position), 0) + 1 FROM measurements),
   CASE WHEN ? THEN CURRENT_TIMESTAMP END)`,
 			nextArgs...); err != nil {
 			return err
@@ -547,14 +559,9 @@ VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
 		return tx.Commit()
 	}
 
-	// Editing a system row from the user UI is not allowed.
-	var existingKey string
 	var existingKind string
-	if err := tx.QueryRow("SELECT key, kind FROM measurements WHERE id = ?", m.ID).Scan(&existingKey, &existingKind); err != nil {
+	if err := tx.QueryRow("SELECT kind FROM measurements WHERE id = ?", m.ID).Scan(&existingKind); err != nil {
 		return err
-	}
-	if isSystemMeasurement(existingKey) {
-		return errors.New("cette mesure est gérée par Praxis et n’est pas modifiable")
 	}
 	if existingKind != "" && existingKind != m.Kind {
 		return errors.New("le type d’une mesure existante ne peut pas changer")
@@ -605,12 +612,12 @@ func (s *Store) DeleteMeasurement(id int64) error {
 		return err
 	}
 	defer tx.Rollback()
-	var key string
-	if err := tx.QueryRow("SELECT key FROM measurements WHERE id = ?", id).Scan(&key); err != nil {
+	var exists int
+	if err := tx.QueryRow("SELECT COUNT(*) FROM measurements WHERE id = ?", id).Scan(&exists); err != nil {
 		return err
 	}
-	if isSystemMeasurement(key) {
-		return errors.New("cette mesure est gérée par Praxis et n’est pas supprimable")
+	if exists == 0 {
+		return sql.ErrNoRows
 	}
 	var count int
 	if err := tx.QueryRow("SELECT COUNT(*) FROM measurement_values WHERE measurement_id = ?", id).Scan(&count); err != nil {
@@ -673,15 +680,13 @@ func (s *Store) ReorderMeasurements(ids []int64) error {
 }
 
 // MeasurementValues returns values of active user-editable measurements between
-// two dates. System rows (the day rating mirror) are excluded.
+// two dates.
 func (s *Store) MeasurementValues(from, until string) ([]MeasurementValue, error) {
-	placeholders, systemArgs := systemKeyPlaceholders()
-	args := append(systemArgs, from, until)
 	rows, err := s.db.Query(`
 SELECT v.day_date, v.measurement_id, v.value
 FROM measurement_values v JOIN measurements m ON m.id = v.measurement_id
-WHERE m.archived_at IS NULL AND m.key NOT IN (`+placeholders+`) AND v.day_date BETWEEN ? AND ?
-ORDER BY v.day_date`, args...)
+WHERE m.archived_at IS NULL AND v.day_date BETWEEN ? AND ?
+ORDER BY v.day_date`, from, until)
 	if err != nil {
 		return nil, err
 	}
@@ -698,16 +703,14 @@ ORDER BY v.day_date`, args...)
 }
 
 // MeasurementValuesAll returns values between two dates, archived
-// measurements included, system rows excluded. Use it on the Tendances
+// measurements included. Use it on the Tendances
 // page when the user asks to include archived measurements.
 func (s *Store) MeasurementValuesAll(from, until string) ([]MeasurementValue, error) {
-	placeholders, systemArgs := systemKeyPlaceholders()
-	args := append(systemArgs, from, until)
 	rows, err := s.db.Query(`
 SELECT v.day_date, v.measurement_id, v.value
-FROM measurement_values v JOIN measurements m ON m.id = v.measurement_id
-WHERE m.key NOT IN (`+placeholders+`) AND v.day_date BETWEEN ? AND ?
-ORDER BY v.day_date`, args...)
+FROM measurement_values v
+WHERE v.day_date BETWEEN ? AND ?
+ORDER BY v.day_date`, from, until)
 	if err != nil {
 		return nil, err
 	}
@@ -756,15 +759,12 @@ func (s *Store) ArchivedMeasurementDates(ids []int64) (map[int64]string, error) 
 }
 
 // MeasurementExportRows returns every recorded value, archived measurements
-// included, system rows excluded (the day rating is exported through the
-// dedicated rating CSV column).
+// included.
 func (s *Store) MeasurementExportRows() ([]MeasurementExportRow, error) {
-	placeholders, systemArgs := systemKeyPlaceholders()
 	rows, err := s.db.Query(`
 SELECT v.day_date, m.key, m.name, m.unit, v.value
 FROM measurement_values v JOIN measurements m ON m.id = v.measurement_id
-WHERE m.key NOT IN (`+placeholders+`)
-ORDER BY v.day_date, m.position, m.id`, systemArgs...)
+ORDER BY v.day_date, m.position, m.id`)
 	if err != nil {
 		return nil, err
 	}
@@ -783,13 +783,11 @@ ORDER BY v.day_date, m.position, m.id`, systemArgs...)
 // MissingReminderMeasurements lists active measurements without a value on date.
 // The per-measurement reminder opt-in column is frozen since v0.4.0: the reminder is now global.
 func (s *Store) MissingReminderMeasurements(date string) ([]string, error) {
-	placeholders, systemArgs := systemKeyPlaceholders()
-	args := append([]any{date}, systemArgs...)
 	rows, err := s.db.Query(`
 SELECT m.name FROM measurements m
 LEFT JOIN measurement_values v ON v.measurement_id = m.id AND v.day_date = ?
-WHERE m.archived_at IS NULL AND m.key NOT IN (`+placeholders+`) AND v.value IS NULL
-ORDER BY m.position, m.id`, args...)
+WHERE m.archived_at IS NULL AND v.value IS NULL
+ORDER BY m.position, m.id`, date)
 	if err != nil {
 		return nil, err
 	}

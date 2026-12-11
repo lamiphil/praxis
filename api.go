@@ -128,8 +128,6 @@ type apiDayResponse struct {
 	Eyebrow      string           `json:"eyebrow"`
 	Label        string           `json:"label"`
 	Saved        bool             `json:"saved"`
-	Rating       *int             `json:"rating"`
-	Ratings      []int            `json:"ratings"`
 	Habits       []apiHabit       `json:"habits"`
 	Measurements []apiMeasurement `json:"measurements"`
 	Week         []apiWeekDay     `json:"week"`
@@ -152,8 +150,8 @@ func (a *App) apiDay(w http.ResponseWriter, r *http.Request) {
 	}
 	out := apiDayResponse{
 		Date: page.Day.Date, Today: page.Today, Previous: page.Previous, Next: page.Next, CanGoNext: page.CanGoNext,
-		Eyebrow: page.DateEyebrow(), Label: page.DateLabel(), Saved: page.Day.Saved, Rating: page.Day.Rating,
-		Ratings: []int{1, 2, 3, 5, 8, 13}, Habits: []apiHabit{}, Measurements: []apiMeasurement{}, Week: week,
+		Eyebrow: page.DateEyebrow(), Label: page.DateLabel(), Saved: page.Day.Saved,
+		Habits: []apiHabit{}, Measurements: []apiMeasurement{}, Week: week,
 	}
 	for _, h := range page.VisibleHabits() {
 		out.Habits = append(out.Habits, apiHabit{ID: h.ID, Name: h.Name, Criterion: h.Criterion, Done: h.Done})

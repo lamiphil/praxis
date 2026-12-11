@@ -5,11 +5,9 @@ import { navigate, useLocation } from '../router';
 
 type Summary = { key: string; name: string; average: string; days: number; targetLabel: string; archived: boolean; archivedOn: string };
 type Trends = {
-  summaries: Summary[]; rating: Summary | null; range: number; showArchived: boolean; ranges: { days: number; current: boolean }[];
-  data: { dates: string[]; measurements: (Series & { archived: boolean })[]; rating?: { values: (number | null)[] } };
+  summaries: Summary[]; range: number; showArchived: boolean; ranges: { days: number; current: boolean }[];
+  data: { dates: string[]; measurements: (Series & { archived: boolean })[] };
 };
-
-const RATING_SCALE = [1, 2, 3, 5, 8, 13];
 
 export function TrendsPage() {
   useTitle('Tendances');
@@ -21,15 +19,11 @@ export function TrendsPage() {
 
   const href = (days: number, withArchived: boolean) => `/app/trends?range=${days}${withArchived ? '&archived=1' : ''}`;
   const { dates } = data.data;
-  const rating: Series | null = data.data.rating ? {
-    key: '__rating__', name: 'Note', unit: '', integer: true, kind: 'scale', scale: RATING_SCALE,
-    min: 1, max: 13, targetMin: null, targetMax: null, values: data.data.rating.values,
-  } : null;
   const byKey = new Map(data.data.measurements.map((m) => [m.key, m]));
-  const empty = data.summaries.length === 0 && !data.rating;
+  const empty = data.summaries.length === 0;
 
   const card = (s: Summary, series: Series, label: string, goal: string) => (
-    <section key={s.key} className={`trend-card${s.archived ? ' is-archived' : ''}${s.key === 'rating' ? ' is-wide' : ''}`} aria-labelledby={`chart-${s.key}-title`}>
+    <section key={s.key} className={`trend-card${s.archived ? ' is-archived' : ''}`} aria-labelledby={`chart-${s.key}-title`}>
       <div className="trend-head">
         <h2 id={`chart-${s.key}-title`}>{s.name}</h2>
         <strong className="trend-avg" title="Moyenne">{s.average}</strong>
@@ -57,7 +51,6 @@ export function TrendsPage() {
       ) : (
         <>
           <div className="trend-grid">
-          {data.rating && rating && card({ ...data.rating, key: 'rating', name: 'Ta journée' }, rating, 'Note de la journée', '1 à 13')}
           {data.summaries.map((s) => {
             const series = byKey.get(s.key);
             return series ? card(s, series, `${s.name} des ${data.range} derniers jours`, s.targetLabel) : null;
@@ -71,7 +64,6 @@ export function TrendsPage() {
                 <thead>
                   <tr>
                     <th>Date</th>
-                    {rating && <th>Note</th>}
                     {data.data.measurements.map((m) => <th key={m.key}>{m.name}{m.archived && ' (archivée)'}</th>)}
                   </tr>
                 </thead>
@@ -79,7 +71,6 @@ export function TrendsPage() {
                   {dates.map((date, i) => ({ date, i })).reverse().map(({ date, i }) => (
                     <tr key={date}>
                       <td>{date}</td>
-                      {rating && <td>{rating.values[i] ?? '—'}</td>}
                       {data.data.measurements.map((m) => {
                         const v = m.values[i];
                         return <td key={m.key}>{v == null ? '—' : m.unit ? `${formatNumber(v)} ${m.unit}` : formatNumber(v)}</td>;

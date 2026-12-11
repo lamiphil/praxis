@@ -38,7 +38,7 @@ func TestSeedAndSaveDay(t *testing.T) {
 	}
 
 	done := map[int64]bool{day.Habits[0].ID: true}
-	if err := store.SaveDay("2026-11-15", "2026-11-15", nil, nil, done); err != nil {
+	if err := store.SaveDay("2026-11-15", "2026-11-15", nil, done); err != nil {
 		t.Fatal(err)
 	}
 
@@ -46,8 +46,8 @@ func TestSeedAndSaveDay(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !saved.Saved || saved.Rating != nil {
-		t.Fatalf("day should be saved without rating: %+v", saved)
+	if !saved.Saved {
+		t.Fatalf("day should be saved: %+v", saved)
 	}
 	if !saved.Habits[0].Done || saved.Habits[1].Done {
 		t.Fatalf("checkbox values not preserved: %+v", saved.Habits)
@@ -56,14 +56,10 @@ func TestSeedAndSaveDay(t *testing.T) {
 
 func TestSaveDayRejectsInvalidInput(t *testing.T) {
 	store := testStore(t)
-	badRating := 4
-	if err := store.SaveDay("2026-11-15", "2026-11-15", &badRating, nil, nil); err == nil {
-		t.Fatal("expected invalid rating to fail")
-	}
-	if err := store.SaveDay("2026-11-16", "2026-11-15", nil, nil, nil); err == nil {
+	if err := store.SaveDay("2026-11-16", "2026-11-15", nil, nil); err == nil {
 		t.Fatal("expected future day to fail")
 	}
-	if err := store.SaveDay("not-a-date", "2026-11-15", nil, nil, nil); err == nil {
+	if err := store.SaveDay("not-a-date", "2026-11-15", nil, nil); err == nil {
 		t.Fatal("expected malformed day to fail")
 	}
 }
@@ -84,7 +80,7 @@ func TestHabitRangeCannotHideRecordedValues(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := store.SaveDay("2026-11-15", "2026-11-15", nil, nil, map[int64]bool{day.Habits[0].ID: true}); err != nil {
+	if err := store.SaveDay("2026-11-15", "2026-11-15", nil, map[int64]bool{day.Habits[0].ID: true}); err != nil {
 		t.Fatal(err)
 	}
 	habit := day.Habits[0]
@@ -147,7 +143,7 @@ func TestArchiveHabitRejectsHidingRecordedValues(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := store.SaveDay("2026-11-15", "2026-11-15", nil, nil, map[int64]bool{day.Habits[0].ID: true}); err != nil {
+	if err := store.SaveDay("2026-11-15", "2026-11-15", nil, map[int64]bool{day.Habits[0].ID: true}); err != nil {
 		t.Fatal(err)
 	}
 	if err := store.ArchiveHabit(day.Habits[0].ID, "2026-11-14"); err == nil {
@@ -281,7 +277,7 @@ func TestSaveDayStoresDefaultWhenBlank(t *testing.T) {
 	m := linkable(t, store, "Alcool", "verre(s)", 0)
 	// Posted value is nil (blank) → default (0) stored.
 	values := map[int64]*float64{m.ID: nil}
-	if err := store.SaveDay("2026-11-15", "2026-11-15", nil, values, nil); err != nil {
+	if err := store.SaveDay("2026-11-15", "2026-11-15", values, nil); err != nil {
 		t.Fatal(err)
 	}
 	day, err := store.Day("2026-11-15")
@@ -316,10 +312,10 @@ func TestSaveDayWithoutDefaultStillClearsBlank(t *testing.T) {
 		}
 	}
 	// First save a value, then clear it.
-	if err := store.SaveDay("2026-11-15", "2026-11-15", nil, map[int64]*float64{poids.ID: floatPointer(80)}, nil); err != nil {
+	if err := store.SaveDay("2026-11-15", "2026-11-15", map[int64]*float64{poids.ID: floatPointer(80)}, nil); err != nil {
 		t.Fatal(err)
 	}
-	if err := store.SaveDay("2026-11-15", "2026-11-15", nil, map[int64]*float64{poids.ID: nil}, nil); err != nil {
+	if err := store.SaveDay("2026-11-15", "2026-11-15", map[int64]*float64{poids.ID: nil}, nil); err != nil {
 		t.Fatal(err)
 	}
 	day, _ := store.Day("2026-11-15")
@@ -449,7 +445,7 @@ func TestSaveDayComputesDerivedHabits(t *testing.T) {
 	}
 
 	// Case 1: explicit value 0 → linked done.
-	if err := store.SaveDay("2026-11-15", "2026-11-15", nil,
+	if err := store.SaveDay("2026-11-15", "2026-11-15",
 		map[int64]*float64{alcool.ID: floatPointer(0)},
 		map[int64]bool{other.ID: true}); err != nil {
 		t.Fatal(err)
@@ -465,7 +461,7 @@ func TestSaveDayComputesDerivedHabits(t *testing.T) {
 	}
 
 	// Case 2: value 2 → linked NOT done.
-	if err := store.SaveDay("2026-11-15", "2026-11-15", nil,
+	if err := store.SaveDay("2026-11-15", "2026-11-15",
 		map[int64]*float64{alcool.ID: floatPointer(2)},
 		map[int64]bool{other.ID: true}); err != nil {
 		t.Fatal(err)
@@ -478,7 +474,7 @@ func TestSaveDayComputesDerivedHabits(t *testing.T) {
 	}
 
 	// Case 3: blank value → default 0 is stored, linked habit done.
-	if err := store.SaveDay("2026-11-15", "2026-11-15", nil,
+	if err := store.SaveDay("2026-11-15", "2026-11-15",
 		map[int64]*float64{alcool.ID: nil},
 		nil); err != nil {
 		t.Fatal(err)
@@ -491,7 +487,7 @@ func TestSaveDayComputesDerivedHabits(t *testing.T) {
 	}
 
 	// Case 4: posted checkbox for a linked habit is ignored (value says no).
-	if err := store.SaveDay("2026-11-15", "2026-11-15", nil,
+	if err := store.SaveDay("2026-11-15", "2026-11-15",
 		map[int64]*float64{alcool.ID: floatPointer(5)},
 		map[int64]bool{linked.ID: true, other.ID: false}); err != nil {
 		t.Fatal(err)
@@ -531,7 +527,7 @@ func TestDerivedOperators(t *testing.T) {
 			if err := store.SaveHabit(linked); err != nil {
 				t.Fatal(err)
 			}
-			if err := store.SaveDay("2026-11-15", "2026-11-15", nil,
+			if err := store.SaveDay("2026-11-15", "2026-11-15",
 				map[int64]*float64{m.ID: floatPointer(c.value)}, nil); err != nil {
 				t.Fatal(err)
 			}
@@ -581,7 +577,7 @@ func TestHabitLinkedToScale(t *testing.T) {
 		t.Fatalf("save linked habit: %v", err)
 	}
 	// Blank-day: default 1 applied, 1 >= 8 false.
-	if err := store.SaveDay("2026-11-15", "2026-11-15", nil, map[int64]*float64{}, nil); err != nil {
+	if err := store.SaveDay("2026-11-15", "2026-11-15", map[int64]*float64{}, nil); err != nil {
 		t.Fatal(err)
 	}
 	got, _ := store.Day("2026-11-15")
@@ -591,7 +587,7 @@ func TestHabitLinkedToScale(t *testing.T) {
 		}
 	}
 	// Pick 13: 13 >= 8 true.
-	if err := store.SaveDay("2026-11-15", "2026-11-15", nil,
+	if err := store.SaveDay("2026-11-15", "2026-11-15",
 		map[int64]*float64{prod.ID: floatPointer(13)}, nil); err != nil {
 		t.Fatal(err)
 	}
@@ -602,7 +598,7 @@ func TestHabitLinkedToScale(t *testing.T) {
 		}
 	}
 	// Pick 5: 5 >= 8 false.
-	if err := store.SaveDay("2026-11-15", "2026-11-15", nil,
+	if err := store.SaveDay("2026-11-15", "2026-11-15",
 		map[int64]*float64{prod.ID: floatPointer(5)}, nil); err != nil {
 		t.Fatal(err)
 	}
@@ -622,14 +618,14 @@ func TestSeededMeasurementsSaveValidateTrendAndExport(t *testing.T) {
 		t.Fatalf("unexpected seeds: %+v %+v", sleep, coffee)
 	}
 	values := map[int64]*float64{sleep.ID: floatPointer(7.25), coffee.ID: floatPointer(0)}
-	if err := store.SaveDay("2026-11-15", "2026-11-15", nil, values, nil); err != nil {
+	if err := store.SaveDay("2026-11-15", "2026-11-15", values, nil); err != nil {
 		t.Fatal(err)
 	}
 	day, err := store.Day("2026-11-15")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(day.Measurements) != 2 || *day.Measurements[0].Value != 7.25 || *day.Measurements[1].Value != 0 {
+	if len(day.Measurements) != 3 || day.Measurements[0].Value != nil || *day.Measurements[1].Value != 7.25 || *day.Measurements[2].Value != 0 {
 		t.Fatalf("measurements not preserved: %+v", day.Measurements)
 	}
 	trends, err := store.MeasurementValues("2026-11-01", "2026-11-30")
@@ -660,16 +656,16 @@ func TestSeededMeasurementsSaveValidateTrendAndExport(t *testing.T) {
 		{coffee.ID: floatPointer(1.5)},
 		{9999: floatPointer(1)},
 	} {
-		if err := store.SaveDay("2026-11-15", "2026-11-15", nil, bad, nil); err == nil {
+		if err := store.SaveDay("2026-11-15", "2026-11-15", bad, nil); err == nil {
 			t.Fatalf("expected %v to fail", bad)
 		}
 	}
 
-	if err := store.SaveDay("2026-11-15", "2026-11-15", nil, map[int64]*float64{sleep.ID: nil}, nil); err != nil {
+	if err := store.SaveDay("2026-11-15", "2026-11-15", map[int64]*float64{sleep.ID: nil}, nil); err != nil {
 		t.Fatal(err)
 	}
 	day, _ = store.Day("2026-11-15")
-	if day.Measurements[0].Value != nil || day.Measurements[1].Value == nil {
+	if day.Measurements[1].Value != nil || day.Measurements[2].Value == nil {
 		t.Fatalf("clearing one measurement changed another: %+v", day.Measurements)
 	}
 	if err := store.db.QueryRow("SELECT sleep_minutes FROM days WHERE date = '2026-11-15'").Scan(&legacySleep); err != nil || legacySleep.Valid {
@@ -688,7 +684,7 @@ func TestMeasurementLifecycle(t *testing.T) {
 	}
 	first := measurementByKey(t, store, "poids-eleve")
 	second := measurementByKey(t, store, "poids-eleve-2")
-	if first.Reminder || first.Position != 3 || second.Position != 4 {
+	if first.Reminder || first.Position != 4 || second.Position != 5 {
 		t.Fatalf("unexpected new measurements: %+v %+v", first, second)
 	}
 
@@ -705,7 +701,7 @@ func TestMeasurementLifecycle(t *testing.T) {
 		}
 	}
 
-	if err := store.SaveDay("2026-11-14", "2026-11-15", nil, map[int64]*float64{first.ID: floatPointer(72.3)}, nil); err != nil {
+	if err := store.SaveDay("2026-11-14", "2026-11-15", map[int64]*float64{first.ID: floatPointer(72.3)}, nil); err != nil {
 		t.Fatal(err)
 	}
 	if err := store.DeleteMeasurement(first.ID); err == nil {
@@ -733,21 +729,21 @@ func TestMeasurementLifecycle(t *testing.T) {
 		t.Fatal(err)
 	}
 	active, err := store.ActiveMeasurements()
-	if err != nil || len(active) != 2 {
+	if err != nil || len(active) != 3 {
 		t.Fatalf("archived measurement still active: %+v err=%v", active, err)
 	}
 	day, err := store.Day("2026-11-14")
-	if err != nil || len(day.Measurements) != 3 || !day.Measurements[2].Archived || *day.Measurements[2].Value != 72.3 {
+	if err != nil || len(day.Measurements) != 4 || !day.Measurements[3].Archived || *day.Measurements[3].Value != 72.3 {
 		t.Fatalf("archived value hidden from its day: %+v err=%v", day.Measurements, err)
 	}
-	if err := store.SaveDay("2026-11-14", "2026-11-15", nil, map[int64]*float64{first.ID: floatPointer(72.5)}, nil); err != nil {
+	if err := store.SaveDay("2026-11-14", "2026-11-15", map[int64]*float64{first.ID: floatPointer(72.5)}, nil); err != nil {
 		t.Fatalf("editing an existing archived value failed: %v", err)
 	}
-	if err := store.SaveDay("2026-11-15", "2026-11-15", nil, map[int64]*float64{first.ID: floatPointer(72.5)}, nil); err == nil {
+	if err := store.SaveDay("2026-11-15", "2026-11-15", map[int64]*float64{first.ID: floatPointer(72.5)}, nil); err == nil {
 		t.Fatal("expected a new value for an archived measurement to fail")
 	}
 	today, _ := store.Day("2026-11-15")
-	if len(today.Measurements) != 2 {
+	if len(today.Measurements) != 3 {
 		t.Fatalf("archived measurement shown on a day without value: %+v", today.Measurements)
 	}
 	exported, err := store.MeasurementExportRows()
@@ -756,11 +752,11 @@ func TestMeasurementLifecycle(t *testing.T) {
 	}
 
 	measurements, _ := store.Measurements()
-	if err := store.ReorderMeasurements([]int64{measurements[2].ID, measurements[0].ID, measurements[1].ID}); err != nil {
+	if err := store.ReorderMeasurements([]int64{measurements[3].ID, measurements[0].ID, measurements[1].ID, measurements[2].ID}); err != nil {
 		t.Fatal(err)
 	}
 	reordered, _ := store.Measurements()
-	if reordered[0].ID != measurements[2].ID || reordered[0].ValueCount != 1 {
+	if reordered[0].ID != measurements[3].ID || reordered[0].ValueCount != 1 {
 		t.Fatalf("unexpected order: %+v", reordered)
 	}
 	// A subset (Mesures without Échelles) swaps within its own positions.
@@ -795,14 +791,14 @@ func TestMissingReminderMeasurements(t *testing.T) {
 		t.Fatal(err)
 	}
 	missing, err := store.MissingReminderMeasurements("2026-11-15")
-	if err != nil || len(missing) != 3 || missing[0] != "Sommeil" || missing[1] != "Cafés" || missing[2] != "Pas" {
+	if err != nil || len(missing) != 4 || missing[0] != "Ta journée" || missing[1] != "Sommeil" || missing[2] != "Cafés" || missing[3] != "Pas" {
 		t.Fatalf("unexpected missing reminders: %v err=%v", missing, err)
 	}
-	if err := store.SaveDay("2026-11-15", "2026-11-15", nil, map[int64]*float64{sleep.ID: floatPointer(8)}, nil); err != nil {
+	if err := store.SaveDay("2026-11-15", "2026-11-15", map[int64]*float64{sleep.ID: floatPointer(8)}, nil); err != nil {
 		t.Fatal(err)
 	}
 	missing, _ = store.MissingReminderMeasurements("2026-11-15")
-	if len(missing) != 2 || missing[0] != "Cafés" || missing[1] != "Pas" {
+	if len(missing) != 3 || missing[0] != "Ta journée" || missing[1] != "Cafés" || missing[2] != "Pas" {
 		t.Fatalf("unexpected missing reminders after save: %v", missing)
 	}
 }
@@ -840,17 +836,22 @@ INSERT INTO days (date, rating, sleep_minutes, coffee_count) VALUES
 		for _, row := range rows {
 			got = append(got, row.Date+" "+row.Key+" "+formatNumber(row.Value))
 		}
-		want := "2026-11-12 sommeil 7.25|2026-11-12 cafes 2|2026-11-13 cafes 0|2026-11-14 sommeil 8"
+		want := "2026-11-12 note-journee 5|2026-11-12 sommeil 7.25|2026-11-12 cafes 2|2026-11-13 cafes 0|2026-11-14 note-journee 8|2026-11-14 sommeil 8"
 		if strings.Join(got, "|") != want {
 			t.Fatalf("open %d backfill = %v", reopen+1, got)
 		}
 		measurements, _ := store.Measurements()
-		if len(measurements) != 2 {
+		if len(measurements) != 3 || measurements[0].Key != "note-journee" || measurements[0].Name != "Ta journée" {
 			t.Fatalf("open %d seeded %d measurements", reopen+1, len(measurements))
 		}
-		day, _ := store.Day("2026-11-12")
-		if day.Rating == nil || *day.Rating != 5 {
-			t.Fatalf("rating changed by migration: %+v", day)
+		var ratingColumns, values int
+		store.db.QueryRow("SELECT COUNT(*) FROM pragma_table_info('days') WHERE name = 'rating'").Scan(&ratingColumns)
+		store.db.QueryRow("SELECT COUNT(*) FROM habit_values").Scan(&values)
+		if ratingColumns != 0 {
+			t.Fatalf("open %d: days.rating still exists", reopen+1)
+		}
+		if day, _ := store.Day("2026-11-12"); !day.Saved {
+			t.Fatalf("open %d: day lost by the days rebuild", reopen+1)
 		}
 		store.Close()
 	}
@@ -878,7 +879,7 @@ func TestDeletedSeedIsNotRecreated(t *testing.T) {
 	}
 	defer store.Close()
 	measurements, _ := store.Measurements()
-	if len(measurements) != 1 || measurements[0].Key != "sommeil" {
+	if len(measurements) != 2 || measurements[1].Key != "sommeil" {
 		t.Fatalf("deleted seed was recreated: %+v", measurements)
 	}
 }
@@ -923,18 +924,17 @@ func TestPushSubscriptionsAndDelivery(t *testing.T) {
 	}
 }
 
-func TestExportIncludesRatingOnlyDay(t *testing.T) {
+func TestExportIncludesEmptyDay(t *testing.T) {
 	store := testStore(t)
-	rating := 8
-	if err := store.SaveDay("2026-11-14", "2026-11-15", &rating, nil, nil); err != nil {
+	if err := store.SaveDay("2026-11-14", "2026-11-15", nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	rows, err := store.ExportRows()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(rows) != 1 || rows[0].Date != "2026-11-14" || rows[0].Rating == nil || *rows[0].Rating != 8 || rows[0].Habit != "" || rows[0].Done != nil {
-		t.Fatalf("rating-only day missing from export: %+v", rows)
+	if len(rows) != 1 || rows[0].Date != "2026-11-14" || rows[0].Habit != "" || rows[0].Done != nil {
+		t.Fatalf("empty saved day missing from export: %+v", rows)
 	}
 }
 
@@ -967,11 +967,11 @@ func TestScaleMeasurement(t *testing.T) {
 
 	// Recording a scale value works for an allowed value and fails for any other.
 	if err := store.SaveDay("2026-11-15", "2026-11-15",
-		nil, map[int64]*float64{loaded.ID: floatPointer(5)}, nil); err != nil {
+		map[int64]*float64{loaded.ID: floatPointer(5)}, nil); err != nil {
 		t.Fatal(err)
 	}
 	if err := store.SaveDay("2026-11-15", "2026-11-15",
-		nil, map[int64]*float64{loaded.ID: floatPointer(4)}, nil); err == nil {
+		map[int64]*float64{loaded.ID: floatPointer(4)}, nil); err == nil {
 		t.Fatal("expected off-list scale value to fail")
 	}
 
@@ -1004,75 +1004,87 @@ func TestScaleMeasurement(t *testing.T) {
 	}
 }
 
-func TestDayRatingMirrorsToMeasurement(t *testing.T) {
+func TestDayRatingIsOrdinaryScale(t *testing.T) {
 	store := testStore(t)
 
-	// A system-managed row backs the day rating, hidden from /measurements.
-	if note, err := store.MeasurementByKey("note-journee"); err != nil {
+	note, err := store.MeasurementByKey("note-journee")
+	if err != nil {
 		t.Fatalf("missing note-journee seed: %v", err)
-	} else if note.Kind != KindScale || len(note.ScaleValues) != 6 || !note.IsSystem() {
+	}
+	if note.Kind != KindScale || len(note.ScaleValues) != 6 || note.Name != "Ta journée" {
 		t.Fatalf("unexpected note-journee seed: %+v", note)
 	}
-	if list, _ := store.Measurements(); len(list) != 2 {
-		t.Fatalf("system row leaked into Measurements: %+v", list)
+	list, _ := store.Measurements()
+	if len(list) != 3 || list[0].ID != note.ID {
+		t.Fatalf("day rating should be listed first like any measurement: %+v", list)
 	}
 
-	rating := 8
-	if err := store.SaveDay("2026-11-14", "2026-11-15", &rating, nil, nil); err != nil {
+	// Saved through the generic measurement path; an invalid value fails.
+	if err := store.SaveDay("2026-11-14", "2026-11-15", map[int64]*float64{note.ID: floatPointer(4)}, nil); err == nil {
+		t.Fatal("expected a value outside the scale to fail")
+	}
+	if err := store.SaveDay("2026-11-14", "2026-11-15", map[int64]*float64{note.ID: floatPointer(8)}, nil); err != nil {
 		t.Fatal(err)
 	}
-	var mirrored float64
-	if err := store.db.QueryRow(`
-SELECT v.value FROM measurement_values v JOIN measurements m ON m.id = v.measurement_id
-WHERE m.key = 'note-journee' AND v.day_date = '2026-11-14'`).Scan(&mirrored); err != nil {
-		t.Fatalf("rating not mirrored into measurement_values: %v", err)
-	}
-	if mirrored != 8 {
-		t.Fatalf("mirrored rating = %v, want 8", mirrored)
+	day, _ := store.Day("2026-11-14")
+	if v := day.Measurements[0]; v.Key != "note-journee" || v.Value == nil || *v.Value != 8 {
+		t.Fatalf("day rating not saved as a scale value: %+v", day.Measurements)
 	}
 
-	// Clearing the rating clears the mirror row.
-	if err := store.SaveDay("2026-11-14", "2026-11-15", nil, nil, nil); err != nil {
-		t.Fatal(err)
+	// Editable, and deletable once it has no values.
+	note.Name = "Ma journée"
+	if err := store.SaveMeasurement(note); err != nil {
+		t.Fatalf("editing the day rating: %v", err)
 	}
-	var rows int
-	if err := store.db.QueryRow(`
-SELECT COUNT(*) FROM measurement_values v JOIN measurements m ON m.id = v.measurement_id
-WHERE m.key = 'note-journee' AND v.day_date = '2026-11-14'`).Scan(&rows); err != nil {
-		t.Fatal(err)
-	}
-	if rows != 0 {
-		t.Fatalf("expected rating mirror cleared, got %d row(s)", rows)
-	}
-
-	// Writing the mirror directly reflects back into days.rating.
-	note, _ := store.MeasurementByKey("note-journee")
-	if err := store.SaveDay("2026-11-13", "2026-11-15",
-		nil, map[int64]*float64{note.ID: floatPointer(3)}, nil); err != nil {
-		t.Fatal(err)
-	}
-	var legacy sql.NullInt64
-	if err := store.db.QueryRow("SELECT rating FROM days WHERE date = '2026-11-13'").Scan(&legacy); err != nil {
-		t.Fatal(err)
-	}
-	if !legacy.Valid || legacy.Int64 != 3 {
-		t.Fatalf("days.rating not refreshed from measurement mirror: %+v", legacy)
-	}
-
-	// The system row is not deletable and not editable via the user API.
 	if err := store.DeleteMeasurement(note.ID); err == nil {
-		t.Fatal("expected deleting the system row to fail")
+		t.Fatal("a scale with values must not be deletable")
 	}
-	note.Name = "Changed"
-	if err := store.SaveMeasurement(note); err == nil {
-		t.Fatal("expected editing the system row to fail")
+	if err := store.SaveDay("2026-11-14", "2026-11-15", map[int64]*float64{note.ID: nil}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.DeleteMeasurement(note.ID); err != nil {
+		t.Fatalf("deleting the empty day rating: %v", err)
+	}
+}
+
+func TestDayStatusCompleteWhenEveryScaleHasAValue(t *testing.T) {
+	store := testStore(t)
+	note, _ := store.MeasurementByKey("note-journee")
+	if err := store.SaveMeasurement(Measurement{Name: "Productivité", Kind: KindScale, ScaleValues: []float64{1, 2, 3}}); err != nil {
+		t.Fatal(err)
+	}
+	prod, _ := store.MeasurementByKey("productivite")
+	// Both scales exist from the start for this check.
+	store.db.Exec("UPDATE measurements SET created_at = '2026-11-01 00:00:00'")
+	// 13: no scale, 14: one of two, 15: both.
+	for date, values := range map[string]map[int64]*float64{
+		"2026-11-13": {},
+		"2026-11-14": {note.ID: floatPointer(5)},
+		"2026-11-15": {note.ID: floatPointer(5), prod.ID: floatPointer(2)},
+	} {
+		if err := store.SaveDay(date, "2026-11-15", values, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	statuses, err := store.DayStatuses("2026-11-12", "2026-11-15")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := statuses["2026-11-12"]; ok || statuses["2026-11-13"].Complete || statuses["2026-11-14"].Complete || !statuses["2026-11-15"].Complete {
+		t.Fatalf("unexpected statuses: %+v", statuses)
+	}
+	// A scale created after a day does not make that day incomplete.
+	store.db.Exec("UPDATE measurements SET created_at = '2026-11-15 00:00:00' WHERE id = ?", prod.ID)
+	statuses, _ = store.DayStatuses("2026-11-14", "2026-11-14")
+	if !statuses["2026-11-14"].Complete {
+		t.Fatalf("scale created later should not count: %+v", statuses)
 	}
 }
 
 func TestMeasurementsSplitByKind(t *testing.T) {
 	store := testStore(t)
-	// Seed measurements already inserted Sommeil (numeric) and Cafés (numeric)
-	// plus the system scale row note-journee.
+	// Seed measurements already inserted Sommeil and Cafés (numeric) plus the
+	// day rating scale note-journee.
 	if err := store.SaveMeasurement(Measurement{Name: "Productivité", Kind: KindScale, ScaleValues: []float64{1, 2, 3, 5, 8, 13}}); err != nil {
 		t.Fatal(err)
 	}
@@ -1092,10 +1104,9 @@ func TestMeasurementsSplitByKind(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(scales) != 1 || scales[0].Key != "productivite" {
-		t.Fatalf("Scales = %+v, want only Productivité", scales)
+	if len(scales) != 2 || scales[0].Key != "note-journee" || scales[1].Key != "productivite" {
+		t.Fatalf("Scales = %+v, want Ta journée then Productivité", scales)
 	}
-	// The system row stays hidden from both lists.
 	if all, _ := store.Measurements(); len(all) != len(numerics)+len(scales) {
 		t.Fatalf("split and full lists disagree: full=%d numerics=%d scales=%d", len(all), len(numerics), len(scales))
 	}

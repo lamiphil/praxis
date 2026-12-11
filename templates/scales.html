@@ -60,26 +60,6 @@
       <p class="hint">Une échelle avec des valeurs ne peut qu’être archivée. Modifier la liste n’est permis que si toutes les valeurs déjà enregistrées restent dedans.</p>
     </section>
 
-    {{if .System}}
-    <section class="settings-section">
-      <h2>Gérées par Praxis</h2>
-      <p class="hint">Échelles intégrées par Praxis. Elles ne peuvent être ni modifiées ni supprimées.</p>
-      <div class="settings-list">
-        {{range .System}}
-        <div class="settings-card system-scale" aria-label="Échelle gérée par Praxis">
-          <div class="system-scale-heading">
-            <strong>{{.Name}}</strong>
-            <small class="muted">Clé <code>{{.Key}}</code> · {{.ValueCount}} valeur(s)</small>
-          </div>
-          <dl class="system-scale-fields">
-            <div><dt>Valeurs</dt><dd>{{.ScaleList}}</dd></div>
-            {{if .Hint}}<div><dt>Aide</dt><dd>{{.Hint}}</dd></div>{{end}}
-          </dl>
-        </div>
-        {{end}}
-      </div>
-    </section>
-    {{end}}
   </main>
 </body>
 </html>

@@ -89,10 +89,10 @@ func (c calendarCell) Label() string {
 		label = "Aujourd’hui, " + label
 	}
 	switch c.Status {
-	case "rated":
-		return label + ", notée"
-	case "unrated":
-		return label + ", enregistrée sans note"
+	case "complete":
+		return label + ", complète"
+	case "partial":
+		return label + ", échelles incomplètes"
 	}
 	return label + ", non enregistrée"
 }

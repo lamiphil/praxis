@@ -54,14 +54,14 @@ func TestAPIDayLoadAndSave(t *testing.T) {
 
 	habit := day.Habits[0].ID
 	response := serve(t, mux, http.MethodPost, "/api/day", url.Values{
-		"date": {"2026-11-15"}, "rating": {"8"}, "habit": {strconv.FormatInt(habit, 10)},
+		"date": {"2026-11-15"}, "habit": {strconv.FormatInt(habit, 10)},
 	})
 	if response.Code != http.StatusNoContent {
 		t.Fatalf("POST /api/day = %d: %s", response.Code, response.Body.String())
 	}
 
 	day = decodeDay(t, serve(t, mux, http.MethodGet, "/api/day?date=2026-11-15", nil))
-	if !day.Saved || day.Rating == nil || *day.Rating != 8 || !day.Habits[0].Done || day.Habits[1].Done || !day.Week[6].Saved {
+	if !day.Saved || !day.Habits[0].Done || day.Habits[1].Done || !day.Week[6].Saved {
 		t.Fatalf("save not reflected: %+v", day)
 	}
 }
@@ -75,7 +75,7 @@ func TestAPIDayRejectsBadInput(t *testing.T) {
 	}
 	for _, form := range []url.Values{
 		{"date": {"2026-11-16"}},
-		{"date": {"2026-11-15"}, "rating": {"4"}},
+		{"date": {"2026-11-15"}, "measurement": {"x"}},
 		{"date": {"2026-11-15"}, "habit": {"x"}},
 	} {
 		response := serve(t, mux, http.MethodPost, "/api/day", form)

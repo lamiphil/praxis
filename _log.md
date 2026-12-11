@@ -1,5 +1,20 @@
 # Praxis - Log
 
+## 2026-12-11 - Day rating becomes an ordinary scale (branch feat/spa)
+
+**2026-12-11 | 13:55**
+
+Philippe wanted "Ta journée" to be a scale like any other, in the backend and the database too.
+
+- Database (one-time migration, marker `rating_as_scale`): every `days.rating` value is copied into the `note-journee` scale, which is renamed "Ta journée" and moved first. Then `days` is rebuilt without the `rating` column and its CHECK (foreign keys off during the rebuild, `foreign_key_check` after). On a copy of the live DB: 39 ratings kept, and the days, habit values and measurement values counts are unchanged. Running it again does nothing.
+- Backend: the system-measurement concept is gone (no hidden rows, no edit/delete/link block). `SaveDay` lost its rating argument and the form field `rating`, and the rating mirror, `RatingTrend`, the dedicated trend series and the `note` CSV column were removed. The day rating now goes through the generic measurement path: Journée, Tendances, CSV and the 20 h reminder see it like any other scale.
+- Calendar: "Notée / Sans note" becomes "Complète / Échelles incomplètes". A saved day is complete when every non-archived scale created on or before that day has a value.
+- SPA: Ressenti lists all scales in position order with the same card. Tendances has no special rating card. Échelles lists "Ta journée" as a normal row.
+- The old HTML pages were updated to match (no rating fieldset, no system section, `trends.js?v=5`).
+- Rollback: 0.8.4 reads `days.rating` and cannot start on a migrated DB without it, so a rollback needs the pre-deploy R2 backup.
+- Before deploy: the Grafana `Praxis — Habitudes` trend query uses `COALESCE(<note-journee>, d.rating)` and must drop `d.rating`.
+- Tests: Go tests updated (new: rating as ordinary scale, complete/partial statuses, migration drops the column). New Playwright `rating-test.mjs` (9 passes); the other suites still pass.
+
 ## 2026-12-11 - React SPA: scales picked in one tap (branch feat/spa)
 
 **2026-12-11 | 13:10**

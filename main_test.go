@@ -250,7 +250,7 @@ func TestMeasurementRoutes(t *testing.T) {
 		t.Fatalf("unexpected measurements CSV:\n%s", csvBody)
 	}
 	legacy := serve(t, mux, http.MethodGet, "/export.csv", nil).Body.String()
-	if !strings.HasPrefix(legacy, "date,note,habitude,faite,sommeil_heures,cafes\n") || !strings.Contains(legacy, ",7.5,\n") {
+	if !strings.HasPrefix(legacy, "date,habitude,faite,sommeil_heures,cafes\n") || !strings.Contains(legacy, ",7.5,\n") {
 		t.Fatalf("unexpected legacy CSV:\n%s", legacy)
 	}
 
@@ -259,7 +259,7 @@ func TestMeasurementRoutes(t *testing.T) {
 	}
 }
 
-func TestTrendsRatingAndArchived(t *testing.T) {
+func TestTrendsDayRatingAndArchived(t *testing.T) {
 	app, mux := testApp(t)
 
 	// A measurement that will stay active, and one we will archive.
@@ -274,13 +274,15 @@ func TestTrendsRatingAndArchived(t *testing.T) {
 	steps := measurementByKey(t, app.store, "pas")
 	cafes := measurementByKey(t, app.store, "cafes")
 
-	// Save a day on 2026-11-14 with rating 8, steps = 9000 and 2 coffees.
+	// Save a day on 2026-11-14 with the day rating at 8, steps = 9000 and 2 coffees.
+	note := measurementByKey(t, app.store, "note-journee")
+	noteID := strconv.FormatInt(note.ID, 10)
 	stepsID := strconv.FormatInt(steps.ID, 10)
 	cafesID := strconv.FormatInt(cafes.ID, 10)
 	if response := serve(t, mux, http.MethodPost, "/day", url.Values{
 		"date":        {"2026-11-14"},
-		"rating":      {"8"},
-		"measurement": {stepsID, cafesID},
+		"measurement": {noteID, stepsID, cafesID},
+		"m_" + noteID:  {"8"},
 		"m_" + stepsID: {"9000"},
 		"m_" + cafesID: {"2"},
 	}); response.Code != http.StatusSeeOther {
@@ -294,11 +296,11 @@ func TestTrendsRatingAndArchived(t *testing.T) {
 	}
 
 	body := serve(t, mux, http.MethodGet, "/trends", nil).Body.String()
-	if !strings.Contains(body, `data-chart="__rating__"`) {
-		t.Fatal("trends is missing the rating chart")
+	if !strings.Contains(body, `data-chart="note-journee"`) {
+		t.Fatal("trends is missing the day rating chart")
 	}
-	if !strings.Contains(body, `"rating":{"values":[`) {
-		t.Fatal("trends data has no rating series")
+	if strings.Contains(body, `"rating"`) {
+		t.Fatal("trends data still has a dedicated rating series")
 	}
 	if strings.Contains(body, `data-chart="cafes"`) {
 		t.Fatal("trends shows archived measurement without the toggle")
@@ -331,13 +333,6 @@ func TestTrendsRatingAndArchived(t *testing.T) {
 		t.Fatal("an unknown range should fall back to 30 days")
 	}
 
-	// No rating recorded in the 7 day window ending on 2026-11-07 yet, so the
-	// chart hides itself to avoid a flat line of gaps.
-	app.now = func() time.Time { return time.Date(2026, 11, 7, 12, 0, 0, 0, app.location) }
-	empty := serve(t, mux, http.MethodGet, "/trends?range=7", nil).Body.String()
-	if strings.Contains(empty, `data-chart="__rating__"`) {
-		t.Fatal("rating chart was drawn with no recorded rating")
-	}
 }
 
 func TestDueReminderSendsOncePerSubscription(t *testing.T) {
@@ -358,7 +353,7 @@ func TestDueReminderSendsOncePerSubscription(t *testing.T) {
 			if err := json.Unmarshal(payload, &message); err != nil {
 				t.Fatal(err)
 			}
-			if message.URL != "/day?date=2026-11-15" || message.Body != "Il reste à enregistrer: Sommeil et Cafés." {
+			if message.URL != "/day?date=2026-11-15" || message.Body != "Il reste à enregistrer: Ta journée, Sommeil et Cafés." {
 				t.Fatalf("unexpected payload: %+v", message)
 			}
 			sent++

@@ -11,7 +11,7 @@ export type Measurement = {
 };
 export type Day = {
   date: string; today: string; previous: string; next: string; canGoNext: boolean;
-  eyebrow: string; label: string; saved: boolean; rating: number | null; ratings: number[];
+  eyebrow: string; label: string; saved: boolean;
   habits: Habit[]; measurements: Measurement[]; week: WeekDay[];
 };
 
@@ -36,7 +36,6 @@ export async function fetchDay(date: string): Promise<Day> {
 
 export type Draft = {
   date: string;
-  rating: number | null;
   done: Set<number>;
   values: Map<number, string>;
 };
@@ -44,7 +43,6 @@ export type Draft = {
 export function draftFrom(day: Day): Draft {
   return {
     date: day.date,
-    rating: day.rating,
     done: new Set(day.habits.filter((h) => h.done).map((h) => h.id)),
     values: new Map(day.measurements.map((m) => [m.id, m.value])),
   };
@@ -54,7 +52,6 @@ export function draftFrom(day: Day): Draft {
 function body(draft: Draft): URLSearchParams {
   const params = new URLSearchParams();
   params.set('date', draft.date);
-  params.set('rating', draft.rating === null ? '' : String(draft.rating));
   draft.done.forEach((id) => params.append('habit', String(id)));
   draft.values.forEach((value, id) => {
     params.append('measurement', String(id));

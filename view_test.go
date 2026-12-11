@@ -32,8 +32,8 @@ func TestCalendarCellLabel(t *testing.T) {
 		cell calendarCell
 		want string
 	}{
-		{calendarCell{Date: "2026-11-27", Status: "rated", Today: true}, "Aujourd’hui, vendredi 27 novembre, notée"},
-		{calendarCell{Date: "2026-11-02", Status: "unrated"}, "lundi 2 novembre, enregistrée sans note"},
+		{calendarCell{Date: "2026-11-27", Status: "complete", Today: true}, "Aujourd’hui, vendredi 27 novembre, complète"},
+		{calendarCell{Date: "2026-11-02", Status: "partial"}, "lundi 2 novembre, échelles incomplètes"},
 		{calendarCell{Date: "2026-11-03", Status: "missing"}, "mardi 3 novembre, non enregistrée"},
 	} {
 		if got := test.cell.Label(); got != test.want {

@@ -94,20 +94,19 @@ func evaluateDerived(op string, value, threshold float64) bool {
 
 type Day struct {
 	Date         string
-	Rating       *int
 	Saved        bool
 	Habits       []Habit
 	Measurements []DayMeasurement
 }
 
+// DayStatus: Complete means every scale that existed on that day has a value.
 type DayStatus struct {
-	Saved bool
-	Rated bool
+	Saved    bool
+	Complete bool
 }
 
 type ExportRow struct {
 	Date       string
-	Rating     *int
 	Habit      string
 	Done       *bool
 	SleepHours *float64
@@ -175,11 +174,9 @@ CREATE TABLE IF NOT EXISTS habits (
 );
 CREATE TABLE IF NOT EXISTS days (
     date TEXT PRIMARY KEY,
-    rating INTEGER,
     sleep_minutes INTEGER,
     coffee_count INTEGER,
     updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    CHECK (rating IS NULL OR rating IN (1, 2, 3, 5, 8, 13)),
     CHECK (sleep_minutes IS NULL OR (sleep_minutes BETWEEN 0 AND 1440 AND sleep_minutes % 15 = 0)),
     CHECK (coffee_count IS NULL OR coffee_count BETWEEN 0 AND 20)
 );
@@ -280,15 +277,11 @@ func (s *Store) seed(path, today string) error {
 
 func (s *Store) Day(date string) (Day, error) {
 	day := Day{Date: date}
-	var rating sql.NullInt64
-	err := s.db.QueryRow("SELECT rating FROM days WHERE date = ?", date).Scan(&rating)
+	var one int
+	err := s.db.QueryRow("SELECT 1 FROM days WHERE date = ?", date).Scan(&one)
 	switch {
 	case err == nil:
 		day.Saved = true
-		if rating.Valid {
-			value := int(rating.Int64)
-			day.Rating = &value
-		}
 	case errors.Is(err, sql.ErrNoRows):
 	default:
 		return day, err
@@ -334,39 +327,9 @@ ORDER BY h.position, h.id`, date, date, date)
 	return day, rows.Err()
 }
 
-// RatingPoint is a recorded day rating. Unrecorded days are not returned so
-// the Tendances page can draw gaps instead of fake zeros.
-type RatingPoint struct {
-	Date   string
-	Rating int
-}
-
-// RatingTrend returns recorded day ratings between two ISO dates (inclusive).
-func (s *Store) RatingTrend(from, until string) ([]RatingPoint, error) {
-	rows, err := s.db.Query(
-		`SELECT date, rating FROM days WHERE rating IS NOT NULL AND date BETWEEN ? AND ? ORDER BY date`,
-		from, until)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var result []RatingPoint
-	for rows.Next() {
-		var point RatingPoint
-		if err := rows.Scan(&point.Date, &point.Rating); err != nil {
-			return nil, err
-		}
-		result = append(result, point)
-	}
-	return result, rows.Err()
-}
-
-func (s *Store) SaveDay(date, today string, rating *int, values map[int64]*float64, doneIDs map[int64]bool) error {
+func (s *Store) SaveDay(date, today string, values map[int64]*float64, doneIDs map[int64]bool) error {
 	if !validISODate(date) || date > today {
 		return errors.New("invalid day date")
-	}
-	if rating != nil && !validRating(*rating) {
-		return errors.New("invalid rating")
 	}
 
 	tx, err := s.db.Begin()
@@ -421,35 +384,10 @@ ORDER BY position, id`, date, date)
 		delete(doneIDs, id)
 	}
 
-	var ratingValue any
-	if rating != nil {
-		ratingValue = *rating
-	}
 	if _, err := tx.Exec(`
-INSERT INTO days (date, rating, updated_at)
-VALUES (?, ?, CURRENT_TIMESTAMP)
-ON CONFLICT(date) DO UPDATE SET
-  rating = excluded.rating,
-  updated_at = CURRENT_TIMESTAMP`, date, ratingValue); err != nil {
+INSERT INTO days (date, updated_at) VALUES (?, CURRENT_TIMESTAMP)
+ON CONFLICT(date) DO UPDATE SET updated_at = CURRENT_TIMESTAMP`, date); err != nil {
 		return err
-	}
-	// Mirror the day rating into the "note-journee" scale measurement so
-	// Tendances and Grafana read the rating through the generic measurement
-	// path. A nil rating removes the matching measurement_values row.
-	if rating == nil {
-		if _, err := tx.Exec(`
-DELETE FROM measurement_values WHERE day_date = ?
-  AND measurement_id IN (SELECT id FROM measurements WHERE key = 'note-journee')`, date); err != nil {
-			return err
-		}
-	} else {
-		if _, err := tx.Exec(`
-INSERT INTO measurement_values (day_date, measurement_id, value)
-SELECT ?, id, ? FROM measurements WHERE key = 'note-journee'
-ON CONFLICT(day_date, measurement_id) DO UPDATE SET value = excluded.value`,
-			date, *rating); err != nil {
-			return err
-		}
 	}
 	if err := saveDayMeasurements(tx, date, values); err != nil {
 		return err
@@ -642,21 +580,17 @@ func validateHabitDerivation(db *sql.DB, habit *Habit) error {
 		return errors.New("seuil invalide")
 	}
 	var (
-		key          string
 		kind         string
 		archivedAt   sql.NullString
 		defaultValue sql.NullFloat64
 	)
-	err := db.QueryRow("SELECT key, kind, archived_at, default_value FROM measurements WHERE id = ?",
-		*habit.DerivedMeasurementID).Scan(&key, &kind, &archivedAt, &defaultValue)
+	err := db.QueryRow("SELECT kind, archived_at, default_value FROM measurements WHERE id = ?",
+		*habit.DerivedMeasurementID).Scan(&kind, &archivedAt, &defaultValue)
 	if errors.Is(err, sql.ErrNoRows) {
 		return errors.New("mesure liée inconnue")
 	}
 	if err != nil {
 		return err
-	}
-	if isSystemMeasurement(key) {
-		return errors.New("cette mesure est gérée par Praxis et ne peut pas être liée")
 	}
 	if kind != KindNumeric && kind != KindScale {
 		return errors.New("type de mesure non liéable")
@@ -779,10 +713,14 @@ func (s *Store) reorder(table string, ids []int64) error {
 }
 
 func (s *Store) DayStatuses(from, until string) (map[string]DayStatus, error) {
-	rows, err := s.db.Query(
-		"SELECT date, rating IS NOT NULL FROM days WHERE date >= ? AND date <= ? ORDER BY date",
-		from, until,
-	)
+	// A scale counts on a day if it is not archived and existed then (or has a
+	// value that day anyway, e.g. backfilled).
+	rows, err := s.db.Query(`
+SELECT d.date, NOT EXISTS (
+  SELECT 1 FROM measurements m
+  WHERE m.kind = 'scale' AND m.archived_at IS NULL AND DATE(m.created_at) <= d.date
+    AND NOT EXISTS (SELECT 1 FROM measurement_values v WHERE v.measurement_id = m.id AND v.day_date = d.date))
+FROM days d WHERE d.date >= ? AND d.date <= ? ORDER BY d.date`, from, until)
 	if err != nil {
 		return nil, err
 	}
@@ -790,11 +728,11 @@ func (s *Store) DayStatuses(from, until string) (map[string]DayStatus, error) {
 	statuses := make(map[string]DayStatus)
 	for rows.Next() {
 		var date string
-		var rated bool
-		if err := rows.Scan(&date, &rated); err != nil {
+		var complete bool
+		if err := rows.Scan(&date, &complete); err != nil {
 			return nil, err
 		}
-		statuses[date] = DayStatus{Saved: true, Rated: rated}
+		statuses[date] = DayStatus{Saved: true, Complete: complete}
 	}
 	return statuses, rows.Err()
 }
@@ -803,7 +741,7 @@ func (s *Store) DayStatuses(from, until string) (map[string]DayStatus, error) {
 // from the generic "sommeil" and "cafes" measurements.
 func (s *Store) ExportRows() ([]ExportRow, error) {
 	rows, err := s.db.Query(`
-SELECT d.date, d.rating, COALESCE(h.name, ''), v.done,
+SELECT d.date, COALESCE(h.name, ''), v.done,
        (SELECT mv.value FROM measurement_values mv JOIN measurements m ON m.id = mv.measurement_id
         WHERE m.key = 'sommeil' AND mv.day_date = d.date),
        (SELECT mv.value FROM measurement_values mv JOIN measurements m ON m.id = mv.measurement_id
@@ -819,15 +757,10 @@ ORDER BY d.date, h.position, h.id`)
 	var result []ExportRow
 	for rows.Next() {
 		var row ExportRow
-		var rating sql.NullInt64
 		var sleep, coffee sql.NullFloat64
 		var done sql.NullBool
-		if err := rows.Scan(&row.Date, &rating, &row.Habit, &done, &sleep, &coffee); err != nil {
+		if err := rows.Scan(&row.Date, &row.Habit, &done, &sleep, &coffee); err != nil {
 			return nil, err
-		}
-		if rating.Valid {
-			value := int(rating.Int64)
-			row.Rating = &value
 		}
 		if done.Valid {
 			value := done.Bool
@@ -891,13 +824,4 @@ func (s *Store) MarkPushDelivered(date string, subscriptionID int64) error {
 func validISODate(value string) bool {
 	parsed, err := time.Parse("2006-01-02", value)
 	return err == nil && parsed.Format("2006-01-02") == value
-}
-
-func validRating(value int) bool {
-	for _, allowed := range []int{1, 2, 3, 5, 8, 13} {
-		if value == allowed {
-			return true
-		}
-	}
-	return false
 }

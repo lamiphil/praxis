@@ -546,9 +546,9 @@ button.secondary { color: var(--text); background: var(--surface-2); }
 }
 a.calendar-day:active { transform: scale(.94); }
 .calendar-day .mark { height: 14px; display: grid; place-items: center; font-size: .72rem; font-weight: 700; line-height: 1; }
-.calendar-day.rated { background: var(--accent-soft); border-color: transparent; }
-.calendar-day.rated .mark { color: var(--accent-ink); }
-.calendar-day.unrated .mark::before { content: ""; width: 7px; height: 7px; border: 1.5px solid var(--warm); border-radius: 50%; }
+.calendar-day.complete { background: var(--accent-soft); border-color: transparent; }
+.calendar-day.complete .mark { color: var(--accent-ink); }
+.calendar-day.partial .mark::before { content: ""; width: 7px; height: 7px; border: 1.5px solid var(--warm); border-radius: 50%; }
 .calendar-day.missing { color: var(--muted); background: transparent; }
 .calendar-day.today { border-color: var(--accent-ink); box-shadow: inset 0 0 0 1px var(--accent-ink); }
 .calendar-day.future { color: var(--muted); background: transparent; border-style: dashed; opacity: .45; }
@@ -556,8 +556,8 @@ a.calendar-day:active { transform: scale(.94); }
 .legend { margin-top: 20px; display: flex; flex-wrap: wrap; gap: 8px 18px; color: var(--muted); font-size: .84rem; }
 .legend span { display: flex; align-items: center; gap: 8px; }
 .legend .swatch { width: 22px; height: 22px; display: grid; place-items: center; font-size: .68rem; font-weight: 700; border: 1px solid var(--line); border-radius: 6px; }
-.legend .swatch.rated { color: var(--accent-ink); background: var(--accent-soft); border-color: transparent; }
-.legend .swatch.unrated::before { content: ""; width: 6px; height: 6px; border: 1.5px solid var(--warm); border-radius: 50%; }
+.legend .swatch.complete { color: var(--accent-ink); background: var(--accent-soft); border-color: transparent; }
+.legend .swatch.partial::before { content: ""; width: 6px; height: 6px; border: 1.5px solid var(--warm); border-radius: 50%; }
 
 /* ---------- Réglages ---------- */
 

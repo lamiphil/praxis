@@ -131,7 +131,7 @@ export function DayPage() {
   const has = (m: Measurement) => (draft.values.get(m.id) ?? '') !== '';
   const doneCount = habits.filter((h) => draft.done.has(h.id)).length;
   const filled = measures.filter(has).length;
-  const felt = scales.filter(has).length + (draft.rating === null ? 0 : 1);
+  const felt = scales.filter(has).length;
   const slide = reduce ? 0 : 28;
 
   return (
@@ -249,27 +249,13 @@ export function DayPage() {
             <section className="px-section" aria-labelledby="px-felt">
               <div className="px-section-head">
                 <h2 id="px-felt">Ressenti</h2>
-                <p className="px-count">{felt} sur {scales.length + 1}</p>
+                <p className="px-count">{felt} sur {scales.length}</p>
               </div>
               <div className="px-list">
-                <div className="px-hero" data-set={draft.rating !== null || undefined}>
-                  <div className="px-hero-head">
-                    <h3 id="px-rating">Ta journée</h3>
-                    <p>1 difficile · 13 excellente</p>
-                  </div>
-                  <Segments
-                    name="rating"
-                    label="Note de la journée"
-                    large
-                    options={day.ratings.map((r) => ({ value: String(r), label: String(r) }))}
-                    value={draft.rating === null ? '' : String(draft.rating)}
-                    onChange={(v) => update((d) => ({ ...d, rating: v === '' ? null : Number(v) }))}
-                  />
-                </div>
                 {scales.map((m) => {
                   const value = draft.values.get(m.id) ?? '';
                   return (
-                    <div key={m.id} className="px-hero px-hero-scale" data-set={value !== '' || undefined}>
+                    <div key={m.id} className="px-hero" data-set={value !== '' || undefined}>
                       <div className="px-hero-head">
                         <h3>{m.name}</h3>
                         {m.hint && <p>{m.hint}</p>}

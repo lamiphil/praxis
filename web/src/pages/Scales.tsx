@@ -64,7 +64,7 @@ function ScaleForm({ m, isNew, onSaved }: { m: MeasurementView; isNew: boolean; 
 
 export function ScalesPage() {
   useTitle('Échelles');
-  const { data, error, reload } = useResource<{ scales: MeasurementView[]; system: MeasurementView[]; new: MeasurementView }>('/api/scales');
+  const { data, error, reload } = useResource<{ scales: MeasurementView[]; new: MeasurementView }>('/api/scales');
   const [open, setOpen] = useState<{ m: MeasurementView; isNew: boolean } | null>(null);
   if (!data) return <PageState error={error} narrow={false} />;
   const saved = async () => { setOpen(null); await reload(); };
@@ -80,17 +80,6 @@ export function ScalesPage() {
         onAdd={() => setOpen({ m: data.new, isNew: true })}
         reorderEndpoint="/api/scales/reorder"
         reload={reload}
-        footer={data.system.length > 0 && (
-          <div className="px-list set-system">
-            {data.system.map((m) => (
-              <div key={m.id} className="set-row" title="Gérée par Praxis">
-                <span className="set-row-name">{m.name}</span>
-                <span className="set-row-meta">{valuesLabel(m)}</span>
-                <span className="set-tag">Intégrée</span>
-              </div>
-            ))}
-          </div>
-        )}
       />
       <Sheet item={open} onClose={() => setOpen(null)} title={(o) => (o.isNew ? 'Nouvelle échelle' : o.m.name)} form>
         {(o) => <ScaleForm key={o.isNew ? 'new' : o.m.id} m={o.m} isNew={o.isNew} onSaved={saved} />}
