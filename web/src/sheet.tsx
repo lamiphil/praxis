@@ -74,9 +74,17 @@ export function Field({ label, children, wide }: { label: string; children: Reac
 }
 
 export function More({ children, open }: { children: ReactNode; open?: boolean }) {
+  // The drawer's swipe handler captures the pointer on anything that is not a
+  // button, so a mouse click never reached the <summary>. role="button" puts it
+  // on the drawer's ignore list. Closed fields are still submitted.
+  const [shown, setShown] = useState(open ?? false);
   return (
-    <details className="sf-more" open={open}>
-      <summary>Plus d’options<Chevron /></summary>
+    <details className="sf-more" open={shown}>
+      <summary
+        role="button"
+        aria-expanded={shown}
+        onClick={(event) => { event.preventDefault(); setShown((v) => !v); }}
+      >Plus d’options<Chevron /></summary>
       <div className="sf-grid">{children}</div>
     </details>
   );
