@@ -1,5 +1,18 @@
 # Praxis - Log
 
+## 2026-12-11 - React SPA: computer layout (branch feat/spa)
+
+**2026-12-11 | 12:06**
+
+Philippe also uses Praxis from a computer and wanted it to fit there, with the phone version left exactly as it is. All new rules apply only to wide screens or a mouse.
+
+- Journée (from 1024px): two columns, with habits on the left and Mesures plus Ressenti on the right.
+- Tendances (from 1024px): "Ta journée" spans the full width, and the other charts sit two per row.
+- Sheets (from 760px): they open as centered dialogs with a fade and scale instead of sliding up. Escape or a click outside closes them.
+- Keyboard: ← and → change the day on Journée and the month on Calendrier. They are ignored in text fields, in the 1–13 buttons, and while a sheet is open.
+- Mouse: rows get hover states. Swipe-to-navigate is off with a mouse or trackpad because it fought text selection. Touch swipe is unchanged.
+- Tests: new desktop Playwright check (13 passes). The phone suites still pass, including the real touch swipe.
+
 ## 2026-12-10 - React SPA: simpler settings, Ressenti on Journée (branch feat/spa)
 
 **2026-12-11 | 11:05**

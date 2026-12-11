@@ -688,3 +688,43 @@ button.set-row:active:not(:disabled), a.set-row:active { transform: none; backgr
 .trend-sub { color: var(--muted); font-size: .8rem; }
 .trend-card .chart { min-height: 150px; }
 .trends-page .data-details { margin-top: 12px; }
+
+/* ---------- Computer ----------
+   Everything below only applies to wide screens or a mouse, so the phone
+   layout above stays exactly as it is. */
+
+@media (hover: hover) and (pointer: fine) {
+  .set-row:hover, .px-scale-row:hover, .px-measure-open:hover, .px-habit:hover { background: var(--surface-2); }
+  .px-habit, .px-measure-open, .px-scale-row { cursor: pointer; }
+}
+
+/* Sheets become centered dialogs. */
+@media (min-width: 760px) {
+  .px-sheet-viewport { align-items: center; padding: 32px; }
+  .px-sheet {
+    max-width: 460px;
+    padding: 24px 28px 24px;
+    border-radius: 20px;
+    transform: none;
+    transition: transform 200ms var(--ease-out), opacity 200ms var(--ease-out);
+  }
+  .px-sheet[data-starting-style], .px-sheet[data-ending-style] { transform: scale(.96); opacity: 0; }
+  .px-sheet[data-ending-style] { transition-duration: 150ms; }
+  .px-sheet-grip { display: none; }
+  .px-sheet.is-form { max-height: calc(100dvh - 64px); }
+}
+
+@media (min-width: 1024px) {
+  /* Journée: habits on the left, numbers and feelings on the right. */
+  .px-page { width: min(1080px, 100% - 64px); }
+  .px-head { margin: 0 -32px; padding-inline: 32px; }
+  .px-week { max-width: 560px; }
+  .px-body { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto 1fr; column-gap: 40px; align-items: start; }
+  .px-body > .px-section:first-child { grid-row: 1 / span 2; }
+
+  /* Tendances: charts side by side, the day rating across the top. */
+  .trends-page { width: min(1080px, 100% - 64px); }
+  .trend-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+  .trend-grid .trend-card { margin-top: 0; }
+  .trend-grid .trend-card.is-wide { grid-column: 1 / -1; }
+}

@@ -1,7 +1,7 @@
 import { useRef } from 'react';
 import { AnimatePresence, motion, useReducedMotion, type PanInfo } from 'motion/react';
 import { Link, PageState } from '../chrome';
-import { useQuery, useResource, useTitle } from '../hooks';
+import { useArrowKeys, useFinePointer, useQuery, useResource, useTitle } from '../hooks';
 import { navigate, useLocation } from '../router';
 import { EASE_OUT } from '../ui';
 
@@ -18,9 +18,15 @@ export function CalendarPage() {
   const shown = useRef('');
   const direction = data && shown.current && data.month !== shown.current ? (data.month > shown.current ? 1 : -1) : 0;
   if (data) shown.current = data.month;
+  const fine = useFinePointer();
+  const go = (target: string) => navigate(`/app/calendar?month=${target}`);
+  useArrowKeys(
+    () => { if (data) go(data.previous); },
+    () => { if (data?.canGoNext) go(data.next); },
+    data !== undefined && data !== null,
+  );
   if (!data) return <PageState error={error} />;
 
-  const go = (target: string) => navigate(`/app/calendar?month=${target}`);
   const onDragEnd = (_: unknown, { offset, velocity }: PanInfo) => {
     if (Math.abs(offset.x) < 60 && Math.abs(velocity.x) < 400) return;
     if (offset.x < 0 && data.canGoNext) go(data.next);
@@ -54,7 +60,7 @@ export function CalendarPage() {
           animate={{ opacity: 1, x: 0 }}
           exit={{ opacity: 0, x: -direction * slide }}
           transition={{ duration: 0.22, ease: EASE_OUT }}
-          drag={reduce ? false : 'x'}
+          drag={reduce || fine ? false : 'x'}
           dragDirectionLock
           dragConstraints={{ left: 0, right: 0 }}
           dragElastic={0.18}

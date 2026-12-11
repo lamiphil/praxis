@@ -29,7 +29,7 @@ export function TrendsPage() {
   const empty = data.summaries.length === 0 && !data.rating;
 
   const card = (s: Summary, series: Series, label: string, goal: string) => (
-    <section key={s.key} className={`trend-card${s.archived ? ' is-archived' : ''}`} aria-labelledby={`chart-${s.key}-title`}>
+    <section key={s.key} className={`trend-card${s.archived ? ' is-archived' : ''}${s.key === 'rating' ? ' is-wide' : ''}`} aria-labelledby={`chart-${s.key}-title`}>
       <div className="trend-head">
         <h2 id={`chart-${s.key}-title`}>{s.name}</h2>
         <strong className="trend-avg" title="Moyenne">{s.average}</strong>
@@ -56,11 +56,13 @@ export function TrendsPage() {
         <p className="set-empty">Rien à afficher pour cette période.</p>
       ) : (
         <>
+          <div className="trend-grid">
           {data.rating && rating && card({ ...data.rating, key: 'rating', name: 'Ta journée' }, rating, 'Note de la journée', '1 à 13')}
           {data.summaries.map((s) => {
             const series = byKey.get(s.key);
             return series ? card(s, series, `${s.name} des ${data.range} derniers jours`, s.targetLabel) : null;
           })}
+          </div>
 
           <details className="data-details">
             <summary>Valeurs exactes<Chevron /></summary>

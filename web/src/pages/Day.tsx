@@ -5,6 +5,7 @@ import { type Day, type Draft, type Measurement, draftFrom, fetchDay, saveDraft 
 import { Chevron } from '../chrome';
 import { navigate, useLocation } from '../router';
 import { Sheet } from '../sheet';
+import { useArrowKeys, useFinePointer } from '../hooks';
 import { EASE_OUT, Minus, Plus, RollingValue, Segments } from '../ui';
 import { display, stateOf, stepValue } from '../measure';
 
@@ -106,6 +107,13 @@ export function DayPage() {
     navigate(`/app/day?date=${date}`);
   }, [day]);
 
+  const fine = useFinePointer();
+  useArrowKeys(
+    () => { if (day) go(day.previous); },
+    () => { if (day?.canGoNext) go(day.next); },
+    day !== null && sheet === null,
+  );
+
   const onDragEnd = (_: unknown, info: PanInfo) => {
     if (!day) return;
     const { offset, velocity } = info;
@@ -145,7 +153,7 @@ export function DayPage() {
             animate="center"
             exit="exit"
             transition={{ duration: 0.22, ease: EASE_OUT }}
-            drag={reduce ? false : 'x'}
+            drag={reduce || fine ? false : 'x'}
             dragDirectionLock
             dragConstraints={{ left: 0, right: 0 }}
             dragElastic={0.18}
