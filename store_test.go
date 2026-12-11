@@ -161,6 +161,197 @@ func TestArchiveUnknownHabit(t *testing.T) {
 	}
 }
 
+func TestDeleteArchivedHabitErasesValues(t *testing.T) {
+	store := testStore(t)
+	day, err := store.Day("2026-11-15")
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := day.Habits[0].ID
+	if err := store.SaveDay("2026-11-15", "2026-11-15", nil, map[int64]bool{id: true}); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.ArchiveHabit(id, "2026-11-15"); err != nil {
+		t.Fatal(err)
+	}
+	before, err := store.Habits()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var vc int
+	for _, h := range before {
+		if h.ID == id {
+			vc = h.ValueCount
+		}
+	}
+	if vc != 1 {
+		t.Fatalf("expected value count 1 before delete, got %d", vc)
+	}
+	if err := store.DeleteHabit(id); err != nil {
+		t.Fatalf("delete: %v", err)
+	}
+	after, err := store.Habits()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, h := range after {
+		if h.ID == id {
+			t.Fatalf("habit %d should be gone", id)
+		}
+	}
+	day, err = store.Day("2026-11-15")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, h := range day.Habits {
+		if h.ID == id && h.Done {
+			t.Fatal("habit value survived delete")
+		}
+	}
+}
+
+func TestDeleteActiveHabitRejected(t *testing.T) {
+	store := testStore(t)
+	habits, err := store.Habits()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.DeleteHabit(habits[0].ID); err == nil {
+		t.Fatal("expected delete of active habit to fail")
+	}
+}
+
+func TestDeleteUnknownHabit(t *testing.T) {
+	store := testStore(t)
+	if err := store.DeleteHabit(999999); err == nil {
+		t.Fatal("expected delete of unknown habit to fail")
+	}
+}
+
+func TestPurgeMeasurementRejectsActive(t *testing.T) {
+	store := testStore(t)
+	if err := store.SaveMeasurement(Measurement{Name: "Poids", Step: 1, Min: 0, Max: 500}); err != nil {
+		t.Fatal(err)
+	}
+	ms, err := store.NumericMeasurements()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var id int64
+	for _, m := range ms {
+		if m.Name == "Poids" {
+			id = m.ID
+		}
+	}
+	if id == 0 {
+		t.Fatal("Poids not found")
+	}
+	if err := store.PurgeMeasurement(id); err == nil {
+		t.Fatal("expected purge of active measurement to fail")
+	}
+}
+
+func TestPurgeArchivedMeasurementErasesValues(t *testing.T) {
+	store := testStore(t)
+	if err := store.SaveMeasurement(Measurement{Name: "Poids", Unit: "kg", Step: 1, Min: 0, Max: 500}); err != nil {
+		t.Fatal(err)
+	}
+	ms, err := store.NumericMeasurements()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var m Measurement
+	for _, candidate := range ms {
+		if candidate.Name == "Poids" {
+			m = candidate
+		}
+	}
+	if m.ID == 0 {
+		t.Fatal("Poids not found")
+	}
+	value := 70.0
+	if err := store.SaveDay("2026-11-15", "2026-11-15", map[int64]*float64{m.ID: &value}, nil); err != nil {
+		t.Fatal(err)
+	}
+	m.Archived = true
+	if err := store.SaveMeasurement(m); err != nil {
+		t.Fatalf("archive: %v", err)
+	}
+	if err := store.PurgeMeasurement(m.ID); err != nil {
+		t.Fatalf("purge: %v", err)
+	}
+	ms, err = store.NumericMeasurements()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, candidate := range ms {
+		if candidate.ID == m.ID {
+			t.Fatal("measurement should be gone")
+		}
+	}
+	day, err := store.Day("2026-11-15")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, dm := range day.Measurements {
+		if dm.Measurement.ID == m.ID {
+			t.Fatal("measurement value survived purge")
+		}
+	}
+}
+
+func TestPurgeMeasurementRejectsWhenDerived(t *testing.T) {
+	store := testStore(t)
+	def := 0.0
+	count := Measurement{Name: "Verres", Unit: "verre", Step: 1, Min: 0, Max: 24, DefaultValue: &def}
+	if err := store.SaveMeasurement(count); err != nil {
+		t.Fatal(err)
+	}
+	ms, err := store.NumericMeasurements()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var m Measurement
+	for _, candidate := range ms {
+		if candidate.Name == "Verres" {
+			m = candidate
+		}
+	}
+	if m.ID == 0 {
+		t.Fatal("Verres not found")
+	}
+	threshold := 0.0
+	mid := m.ID
+	linked := Habit{
+		Name: "Sans alcool", ActiveFrom: "2026-11-01", Position: 10,
+		DerivedMeasurementID: &mid, DerivedOp: "<=", DerivedThreshold: &threshold,
+	}
+	if err := store.SaveHabit(linked); err != nil {
+		t.Fatalf("save linked: %v", err)
+	}
+	m.Archived = true
+	if err := store.SaveMeasurement(m); err != nil {
+		t.Fatalf("archive: %v", err)
+	}
+	if err := store.PurgeMeasurement(m.ID); err == nil {
+		t.Fatal("expected purge of linked measurement to fail")
+	}
+	names, err := store.DerivedByNames()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := names[m.ID]; got != "Sans alcool" {
+		t.Fatalf("expected DerivedByNames to name the habit, got %q", got)
+	}
+}
+
+func TestPurgeUnknownMeasurement(t *testing.T) {
+	store := testStore(t)
+	if err := store.PurgeMeasurement(999999); err == nil {
+		t.Fatal("expected purge of unknown measurement to fail")
+	}
+}
+
 func TestReorderHabits(t *testing.T) {
 	store := testStore(t)
 	habits, err := store.Habits()

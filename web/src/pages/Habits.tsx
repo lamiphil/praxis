@@ -2,11 +2,12 @@ import { useState } from 'react';
 import { PageState } from '../chrome';
 import { formatNumber } from '../chart';
 import { useResource, useTitle } from '../hooks';
-import { Actions, Field, ManagedList, More, Sheet, SheetForm } from '../sheet';
+import { Actions, DangerDelete, Field, ManagedList, More, Sheet, SheetForm } from '../sheet';
 
 type Habit = {
   id: number; name: string; criterion: string; position: number; activeFrom: string; activeUntil: string;
   derivedMeasurementId: number | null; derivedOp: string; derivedThreshold: number | null;
+  valueCount: number;
 };
 type Option = { value: string; label: string };
 type HabitsData = {
@@ -49,21 +50,24 @@ function HabitForm({ habit, isNew, data, onSaved }: { habit: Habit; isNew: boole
           </>
         )}
       </More>
-      <Actions>
-        {isNew ? <button type="submit" className="primary-action wide">Ajouter</button> : (
-          <>
-            {habit.activeUntil
-              ? <button type="submit" className="sf-secondary" data-action="/api/habits/reactivate" formNoValidate>Réactiver</button>
-              : <button type="submit" className="sf-secondary" data-action="/api/habits/archive" formNoValidate>Archiver</button>}
-            <button type="submit" className="primary-action">Enregistrer</button>
-          </>
-        )}
-      </Actions>
+      {isNew ? (
+        <Actions><button type="submit" className="primary-action wide">Ajouter</button></Actions>
+      ) : habit.activeUntil ? (
+        <DangerDelete action="/api/habits/delete" name={habit.name} valueCount={habit.valueCount}>
+          <button type="submit" className="sf-secondary" data-action="/api/habits/reactivate" formNoValidate>Réactiver</button>
+          <button type="submit" className="primary-action">Enregistrer</button>
+        </DangerDelete>
+      ) : (
+        <Actions>
+          <button type="submit" className="sf-secondary" data-action="/api/habits/archive" formNoValidate>Archiver</button>
+          <button type="submit" className="primary-action">Enregistrer</button>
+        </Actions>
+      )}
     </SheetForm>
   );
 }
 
-const blank: Habit = { id: 0, name: '', criterion: '', position: 0, activeFrom: '', activeUntil: '', derivedMeasurementId: null, derivedOp: '<=', derivedThreshold: 0 };
+const blank: Habit = { id: 0, name: '', criterion: '', position: 0, activeFrom: '', activeUntil: '', derivedMeasurementId: null, derivedOp: '<=', derivedThreshold: 0, valueCount: 0 };
 
 export function HabitsPage() {
   useTitle('Habitudes');

@@ -94,6 +94,57 @@ export function Actions({ children }: { children: ReactNode }) {
   return <div className="sf-actions">{children}</div>;
 }
 
+// Two-step "Supprimer définitivement" that lives inside a SheetForm.
+// Closed: renders the regular actions and a small danger trigger below them.
+// Confirming: hides the regular actions, shows a warning panel with the
+// count of values that will be erased and a timed submit button that posts
+// to `action` through the parent form. 2 s delay before the button arms,
+// so a stray tap on the sheet never deletes anything.
+export function DangerDelete({ action, name, valueCount, blockedBy, children }: {
+  action: string; name: string; valueCount: number; blockedBy?: string | null; children: ReactNode;
+}) {
+  const [confirming, setConfirming] = useState(false);
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    if (!confirming) { setReady(false); return; }
+    const timer = window.setTimeout(() => setReady(true), 2000);
+    return () => window.clearTimeout(timer);
+  }, [confirming]);
+  if (!confirming) {
+    return (<>
+      <div className="sf-actions">{children}</div>
+      <button type="button" className="sf-danger-trigger" onClick={() => setConfirming(true)}>
+        Supprimer définitivement
+      </button>
+    </>);
+  }
+  const impact = valueCount === 0
+    ? 'Aucune donnée enregistrée.'
+    : `${valueCount} jour${valueCount > 1 ? 's' : ''} enregistré${valueCount > 1 ? 's' : ''} seront effacés.`;
+  return (
+    <div className="sf-confirm" role="group" aria-label={`Supprimer ${name}`}>
+      <p className="sf-confirm-name">Supprimer « {name} » définitivement ?</p>
+      <p className="sf-confirm-impact">{impact}</p>
+      {blockedBy
+        ? <p className="sf-confirm-warn">L’habitude « {blockedBy} » la coche : délie-la avant de supprimer.</p>
+        : <p className="sf-confirm-warn">Action irréversible. Les sauvegardes R2 et l’export CSV restent disponibles.</p>}
+      <div className="sf-confirm-actions">
+        <button type="button" className="sf-secondary" onClick={() => setConfirming(false)}>Annuler</button>
+        <button
+          type="submit"
+          className="sf-danger"
+          data-action={action}
+          formNoValidate
+          disabled={!ready || !!blockedBy}
+          aria-disabled={!ready || !!blockedBy}
+        >
+          Supprimer définitivement
+        </button>
+      </div>
+    </div>
+  );
+}
+
 type Item = { id: number; name: string };
 
 // A settings list: one row per item (tap to edit), archived items folded

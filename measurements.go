@@ -638,6 +638,50 @@ func (s *Store) DeleteMeasurement(id int64) error {
 	return tx.Commit()
 }
 
+// PurgeMeasurement erases an archived measurement or scale together with all
+// of its recorded values, in one transaction. It refuses while the row is not
+// archived, and refuses when a habit still derives from it, so a silent
+// change never breaks the Habitudes page.
+func (s *Store) PurgeMeasurement(id int64) error {
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	var archivedAt sql.NullString
+	if err := tx.QueryRow("SELECT archived_at FROM measurements WHERE id = ?", id).Scan(&archivedAt); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return sql.ErrNoRows
+		}
+		return err
+	}
+	if !archivedAt.Valid || archivedAt.String == "" {
+		return errors.New("archive-la avant de la supprimer")
+	}
+	var linkedName sql.NullString
+	if err := tx.QueryRow(
+		"SELECT name FROM habits WHERE derived_measurement_id = ? ORDER BY position, id LIMIT 1",
+		id).Scan(&linkedName); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return err
+	}
+	if linkedName.Valid {
+		return fmt.Errorf("l’habitude «\u00a0%s\u00a0» la coche\u00a0: délie-la avant de supprimer", linkedName.String)
+	}
+	if _, err := tx.Exec("DELETE FROM measurement_values WHERE measurement_id = ?", id); err != nil {
+		return err
+	}
+	result, err := tx.Exec("DELETE FROM measurements WHERE id = ?", id)
+	if err != nil {
+		return err
+	}
+	if changed, err := result.RowsAffected(); err != nil {
+		return err
+	} else if changed == 0 {
+		return sql.ErrNoRows
+	}
+	return tx.Commit()
+}
+
 // ReorderMeasurements accepts an ordered subset of measurement ids (the rows
 // of Mesures, or of Échelles). Those rows swap among the positions they
 // already hold; every other row, system ones included, stays where it is.

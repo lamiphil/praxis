@@ -57,7 +57,7 @@ function ScaleForm({ m, isNew, onSaved }: { m: MeasurementView; isNew: boolean; 
         <Field label="Par défaut" wide>{choice('default_value', m.defaultValue, 'Aucune')}</Field>
         <Field label="Aide" wide><input name="hint" defaultValue={m.hint} maxLength={200} placeholder="ex. 1 = mauvais, 13 = excellent" /></Field>
       </More>
-      <MeasureActions m={m} deleteAction="/api/scales/delete" isNew={isNew} />
+      <MeasureActions m={m} deleteAction="/api/scales/delete" purgeAction="/api/scales/purge" isNew={isNew} />
     </SheetForm>
   );
 }

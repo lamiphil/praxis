@@ -34,6 +34,11 @@ type Habit struct {
 	// DerivedThreshold is the right-hand side of the comparison. Only
 	// meaningful when linked.
 	DerivedThreshold *float64 `json:"derivedThreshold"`
+	// ValueCount is the number of recorded values for this habit. Settings
+	// pages show it on the archived entries, so Philippe knows what the
+	// permanent delete would erase. It is zero for the fallback /api/habits
+	// usage where the day page only needs identity + Done.
+	ValueCount int `json:"valueCount"`
 }
 
 // IsDerived reports whether the habit is linked to a measurement.
@@ -425,9 +430,10 @@ WHERE measurement_id = ? AND day_date = ?`, *link.DerivedMeasurementID, date).Sc
 
 func (s *Store) Habits() ([]Habit, error) {
 	rows, err := s.db.Query(`
-SELECT id, name, criterion, position, active_from, COALESCE(active_until, ''),
-       derived_measurement_id, derived_op, derived_threshold
-FROM habits ORDER BY position, id`)
+SELECT h.id, h.name, h.criterion, h.position, h.active_from, COALESCE(h.active_until, ''),
+       h.derived_measurement_id, h.derived_op, h.derived_threshold,
+       (SELECT COUNT(*) FROM habit_values v WHERE v.habit_id = h.id)
+FROM habits h ORDER BY h.position, h.id`)
 	if err != nil {
 		return nil, err
 	}
@@ -439,7 +445,7 @@ FROM habits ORDER BY position, id`)
 		var derivedOp sql.NullString
 		var derivedThreshold sql.NullFloat64
 		if err := rows.Scan(&habit.ID, &habit.Name, &habit.Criterion, &habit.Position, &habit.ActiveFrom, &habit.ActiveUntil,
-			&derivedID, &derivedOp, &derivedThreshold); err != nil {
+			&derivedID, &derivedOp, &derivedThreshold, &habit.ValueCount); err != nil {
 			return nil, err
 		}
 		if derivedID.Valid {
@@ -655,6 +661,71 @@ func (s *Store) ReactivateHabit(id int64) error {
 		return sql.ErrNoRows
 	}
 	return nil
+}
+
+// DerivedByNames returns, for each linked measurement id, the name of a
+// habit that derives from it (the first one by position + id). Measurements
+// without any derived habit are not in the map. Settings pages use it to
+// explain why a permanent delete is blocked.
+func (s *Store) DerivedByNames() (map[int64]string, error) {
+	rows, err := s.db.Query(`
+SELECT derived_measurement_id, name
+FROM habits
+WHERE derived_measurement_id IS NOT NULL
+ORDER BY position, id`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[int64]string{}
+	for rows.Next() {
+		var id int64
+		var name string
+		if err := rows.Scan(&id, &name); err != nil {
+			return nil, err
+		}
+		if _, seen := out[id]; !seen {
+			out[id] = name
+		}
+	}
+	return out, rows.Err()
+}
+
+// DeleteHabit removes an archived habit and every recorded value for it.
+// It refuses while the habit is still active, so the only way to erase an
+// active habit is to archive it first.
+func (s *Store) DeleteHabit(id int64) error {
+	if id <= 0 {
+		return errors.New("invalid habit id")
+	}
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	var activeUntil sql.NullString
+	if err := tx.QueryRow("SELECT active_until FROM habits WHERE id = ?", id).Scan(&activeUntil); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return sql.ErrNoRows
+		}
+		return err
+	}
+	if !activeUntil.Valid || activeUntil.String == "" {
+		return errors.New("archive l’habitude avant de la supprimer")
+	}
+	if _, err := tx.Exec("DELETE FROM habit_values WHERE habit_id = ?", id); err != nil {
+		return err
+	}
+	result, err := tx.Exec("DELETE FROM habits WHERE id = ?", id)
+	if err != nil {
+		return err
+	}
+	if changed, err := result.RowsAffected(); err != nil {
+		return err
+	} else if changed == 0 {
+		return sql.ErrNoRows
+	}
+	return tx.Commit()
 }
 
 // reorder rewrites positions for every row of table; table is a constant name.

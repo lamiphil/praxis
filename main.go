@@ -81,6 +81,10 @@ type measurementView struct {
 	Steps        []stepOption  `json:"steps"`
 	HasCustomMin bool          `json:"hasCustomMin"`
 	HasCustomMax bool          `json:"hasCustomMax"`
+	// DerivedByName names the first habit that derives from this measurement.
+	// The settings pages show it when the archived item cannot be purged yet,
+	// so Philippe knows what to unlink first. Empty when nothing links here.
+	DerivedByName string `json:"derivedByName"`
 }
 
 // scaleOption is one tap target on the Journée scale measurement input.
@@ -327,13 +331,16 @@ func (a *App) routes() (*http.ServeMux, error) {
 	mux.HandleFunc("POST /api/habits/reorder", a.apiAuth(apiForm(a.reorderHabitsAction)))
 	mux.HandleFunc("POST /api/habits/archive", a.apiAuth(apiForm(a.archiveHabitAction)))
 	mux.HandleFunc("POST /api/habits/reactivate", a.apiAuth(apiForm(a.reactivateHabitAction)))
+	mux.HandleFunc("POST /api/habits/delete", a.apiAuth(apiForm(a.deleteHabitAction)))
 	mux.HandleFunc("GET /api/measurements", a.apiAuth(a.apiMeasurements))
 	mux.HandleFunc("POST /api/measurements", a.apiAuth(apiForm(a.saveMeasurementAction)))
 	mux.HandleFunc("POST /api/measurements/delete", a.apiAuth(apiForm(a.deleteMeasurementAction)))
+	mux.HandleFunc("POST /api/measurements/purge", a.apiAuth(apiForm(a.purgeMeasurementAction)))
 	mux.HandleFunc("POST /api/measurements/reorder", a.apiAuth(apiForm(a.reorderMeasurementsAction)))
 	mux.HandleFunc("GET /api/scales", a.apiAuth(a.apiScales))
 	mux.HandleFunc("POST /api/scales", a.apiAuth(apiForm(a.saveScaleAction)))
 	mux.HandleFunc("POST /api/scales/delete", a.apiAuth(apiForm(a.deleteMeasurementAction)))
+	mux.HandleFunc("POST /api/scales/purge", a.apiAuth(apiForm(a.purgeMeasurementAction)))
 	mux.HandleFunc("POST /api/scales/reorder", a.apiAuth(apiForm(a.reorderMeasurementsAction)))
 	mux.HandleFunc("POST /push/subscribe", a.auth(a.subscribePush))
 	mux.HandleFunc("POST /push/unsubscribe", a.auth(a.unsubscribePush))
@@ -747,6 +754,14 @@ func (a *App) reactivateHabitAction(r *http.Request) error {
 	return nil
 }
 
+func (a *App) deleteHabitAction(r *http.Request) error {
+	id, err := strconv.ParseInt(r.FormValue("id"), 10, 64)
+	if err != nil || id <= 0 {
+		return errors.New("id manquant")
+	}
+	return a.store.DeleteHabit(id)
+}
+
 func (a *App) reorderHabitsAction(r *http.Request) error {
 	ids, err := parseOrder(r)
 	if err != nil {
@@ -760,9 +775,15 @@ func (a *App) buildMeasurements() (measurementsPage, error) {
 	if err != nil {
 		return measurementsPage{}, err
 	}
+	derivedBy, err := a.store.DerivedByNames()
+	if err != nil {
+		return measurementsPage{}, err
+	}
 	views := make([]measurementView, 0, len(measurements))
 	for _, m := range measurements {
-		views = append(views, newMeasurementView(m, nil))
+		view := newMeasurementView(m, nil)
+		view.DerivedByName = derivedBy[m.ID]
+		views = append(views, view)
 	}
 	return measurementsPage{
 		Measurements: views,
@@ -775,9 +796,15 @@ func (a *App) buildScales() (scalesPage, error) {
 	if err != nil {
 		return scalesPage{}, err
 	}
+	derivedBy, err := a.store.DerivedByNames()
+	if err != nil {
+		return scalesPage{}, err
+	}
 	views := make([]measurementView, 0, len(scales))
 	for _, m := range scales {
-		views = append(views, newMeasurementView(m, nil))
+		view := newMeasurementView(m, nil)
+		view.DerivedByName = derivedBy[m.ID]
+		views = append(views, view)
 	}
 	return scalesPage{
 		Scales: views,
@@ -918,6 +945,17 @@ func (a *App) deleteMeasurementAction(r *http.Request) error {
 		return err
 	}
 	return nil
+}
+
+func (a *App) purgeMeasurementAction(r *http.Request) error {
+	if err := r.ParseForm(); err != nil {
+		return errors.New("requête invalide")
+	}
+	id, err := strconv.ParseInt(r.FormValue("id"), 10, 64)
+	if err != nil {
+		return errors.New("identifiant invalide")
+	}
+	return a.store.PurgeMeasurement(id)
 }
 
 // reorderMeasurementsAction serves both Mesures and Échelles: they share one table.

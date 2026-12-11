@@ -663,6 +663,41 @@ button.set-row:active:not(:disabled), a.set-row:active { transform: none; backgr
 .sf-actions .wide { grid-column: 1 / -1; }
 .sf-secondary { color: var(--text); background: var(--surface-2); }
 .sf-danger { color: var(--danger); background: var(--danger-soft); }
+.sf-danger[disabled], .sf-danger[aria-disabled="true"] { opacity: .5; cursor: not-allowed; }
+
+/* Small, quiet link-like trigger under the primary actions. The real
+   destructive buttons live inside the .sf-confirm panel below. */
+.sf-danger-trigger {
+  margin-top: 4px;
+  padding: 10px;
+  color: var(--danger);
+  background: transparent;
+  border: none;
+  font-size: .88rem;
+  font-weight: 650;
+  text-align: center;
+}
+.sf-danger-trigger:hover { text-decoration: underline; }
+
+.sf-confirm {
+  margin-top: 4px;
+  padding: 14px 16px 12px;
+  background: var(--danger-soft);
+  border: 1px solid var(--danger);
+  border-radius: var(--radius-sm);
+  display: grid;
+  gap: 6px;
+}
+.sf-confirm-name { margin: 0; font-weight: 700; color: var(--text); }
+.sf-confirm-impact { margin: 0; color: var(--text); font-size: .92rem; }
+.sf-confirm-warn { margin: 4px 0 2px; color: var(--muted); font-size: .84rem; }
+.sf-confirm-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-top: 8px;
+}
+.sf-confirm-actions > button { min-height: 44px; }
 
 /* ---------- Tendances ---------- */
 

@@ -1,5 +1,20 @@
 # Praxis - Log
 
+## 2026-12-11 - Permanent delete for archived settings items
+
+**2026-12-11 | 15:04**
+
+Philippe can now erase an archived habit, mesure or échelle together with all its recorded values.
+
+- Store: `DeleteHabit` (requires archived) and `PurgeMeasurement` (requires archived; refuses while a habit still derives from the measurement, naming it so Philippe knows what to unlink). Both run in one transaction; `Habit.ValueCount` and `DerivedByNames()` feed the UI.
+- API: `POST /api/habits/delete`, `POST /api/measurements/purge` and `POST /api/scales/purge`. The existing “Supprimer” empty-delete stays as is.
+- UI: shared `DangerDelete` in `sheet.tsx`. In the archived item’s sheet, tapping “Supprimer définitivement” opens a two-step panel showing the item name, the count of days that will be erased, and a 2-second-disabled red confirmation button. A measurement linked by a habit keeps the button disabled with a clear message. No `note-journee` special case; the only safety is the confirmation panel.
+- Tests: store covers archived delete erasing values, active delete rejected, unknown ids, purge rejected while active, archived purge erasing values, derived-link block + `DerivedByNames` output. Playwright phone smoke on a local image verified archive → confirm → 2 s wait → delete through `/api/habits/delete`.
+
+### Next step
+
+- Tag `v0.9.1` and bump the homelab deployment image; take an R2 backup first.
+
 ## 2026-12-11 - New app at the real URLs (v0.9.0)
 
 **2026-12-11 | 14:07**
@@ -11,6 +26,19 @@ Full cutover to the React app, released as `v0.9.0`.
 - Template-only fields and helpers were removed (`htmlForm`, trend hrefs, `DoneCount`, `DerivedOpLabel`).
 - Tests: the HTML route tests now check the app shell, the login redirect, the `/app/` redirect and the same data through the JSON API. Playwright suites pass on the real URLs (rating 9, pages 33, entry 24, desktop 13, options 6, touch swipe ok); the only failure is the known mouse-drag swipe in phone emulation.
 - Includes the day rating migration (drops `days.rating`). Rollback to `0.8.4` needs the R2 backup taken before the deploy.
+
+**2026-12-11 | 14:48**
+
+Released and deployed `v0.9.0`; the live migration kept every day rating.
+
+- Fast-forwarded `main` to the SPA branch, pushed it and tagged `v0.9.0`. The GHCR image workflow passed.
+- Took a manual R2 backup before the homelab image bump.
+- Checked live: `days.rating` is gone, 40 `note-journee` values remain, the marker `rating_as_scale` is set, `/day` serves the app and `/static/day.js` returns 404.
+- Moved the unsaved `v0.8.3` log entries from the main worktree into this log.
+
+### Next step
+
+- Check the installed PWA on a real phone after its first reload.
 
 ## 2026-12-11 - Day rating becomes an ordinary scale
 

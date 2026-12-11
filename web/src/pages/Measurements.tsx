@@ -1,13 +1,13 @@
 import { useState } from 'react';
 import { PageState } from '../chrome';
 import { useResource, useTitle } from '../hooks';
-import { Actions, Field, ManagedList, More, Sheet, SheetForm } from '../sheet';
+import { Actions, DangerDelete, Field, ManagedList, More, Sheet, SheetForm } from '../sheet';
 
 export type MeasurementView = {
   id: number; key: string; name: string; unit: string; hint: string; scaleList: string;
   step: string; min: string; max: string; targetMin: string; targetMax: string; defaultValue: string;
   archived: boolean; valueCount: number; steps: { value: string; label: string; selected: boolean }[] | null;
-  hasCustomMin: boolean; hasCustomMax: boolean;
+  hasCustomMin: boolean; hasCustomMax: boolean; derivedByName: string;
 };
 
 // "7–9 h", "≤ 3", "≥ 2 km" or just the unit.
@@ -19,16 +19,34 @@ export function goalLabel(m: MeasurementView) {
   return m.unit;
 }
 
-// Footer shared by Mesures and Échelles: delete while empty, otherwise archive.
-export function MeasureActions({ m, deleteAction, isNew }: { m: MeasurementView; deleteAction: string; isNew: boolean }) {
+// Footer shared by Mesures and Échelles.
+//   - new row         → Ajouter
+//   - no value yet    → Supprimer (the existing empty-delete) + Enregistrer
+//   - archived + data → Réactiver + Enregistrer + two-step Supprimer définitivement
+//   - active + data   → Archiver + Enregistrer
+export function MeasureActions({ m, deleteAction, purgeAction, isNew }: {
+  m: MeasurementView; deleteAction: string; purgeAction: string; isNew: boolean;
+}) {
   if (isNew) return <Actions><button type="submit" className="primary-action wide">Ajouter</button></Actions>;
+  if (m.valueCount === 0) {
+    return (
+      <Actions>
+        <button type="submit" className="sf-danger" data-action={deleteAction} formNoValidate>Supprimer</button>
+        <button type="submit" className="primary-action">Enregistrer</button>
+      </Actions>
+    );
+  }
+  if (m.archived) {
+    return (
+      <DangerDelete action={purgeAction} name={m.name} valueCount={m.valueCount} blockedBy={m.derivedByName || null}>
+        <button type="submit" className="sf-secondary" data-field="archived" data-value="">Réactiver</button>
+        <button type="submit" className="primary-action">Enregistrer</button>
+      </DangerDelete>
+    );
+  }
   return (
     <Actions>
-      {m.valueCount === 0
-        ? <button type="submit" className="sf-danger" data-action={deleteAction} formNoValidate>Supprimer</button>
-        : m.archived
-          ? <button type="submit" className="sf-secondary" data-field="archived" data-value="">Réactiver</button>
-          : <button type="submit" className="sf-secondary" data-field="archived" data-value="on">Archiver</button>}
+      <button type="submit" className="sf-secondary" data-field="archived" data-value="on">Archiver</button>
       <button type="submit" className="primary-action">Enregistrer</button>
     </Actions>
   );
@@ -65,7 +83,7 @@ function MeasurementForm({ m, isNew, onSaved }: { m: MeasurementView; isNew: boo
         </Field>
         <Field label="Aide" wide><input name="hint" defaultValue={m.hint} maxLength={200} placeholder="Affichée sous la mesure" /></Field>
       </More>
-      <MeasureActions m={m} deleteAction="/api/measurements/delete" isNew={isNew} />
+      <MeasureActions m={m} deleteAction="/api/measurements/delete" purgeAction="/api/measurements/purge" isNew={isNew} />
     </SheetForm>
   );
 }
