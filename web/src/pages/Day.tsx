@@ -5,8 +5,9 @@ import { type Day, type Draft, type Measurement, draftFrom, fetchDay, saveDraft 
 import { Chevron } from '../chrome';
 import { navigate, useLocation } from '../router';
 import { Sheet } from '../sheet';
+import { ValueEntry } from '../entry';
 import { useArrowKeys, useFinePointer } from '../hooks';
-import { EASE_OUT, Minus, Plus, RollingValue, Segments } from '../ui';
+import { EASE_OUT, Minus, Plus, Segments } from '../ui';
 import { display, stateOf, stepValue } from '../measure';
 
 type SaveState = 'saved' | 'empty' | 'dirty' | 'saving' | 'error';
@@ -236,7 +237,7 @@ export function DayPage() {
                         </button>
                         <div className="px-stepper">
                           <button type="button" aria-label={`Diminuer ${m.name}`} onClick={() => setValue(stepValue(m, value, -1))}><Minus /></button>
-                          <RollingValue value={value} placeholder={m.default} label={`${m.name}${m.unit ? ` en ${m.unit}` : ''}`} />
+                          <ValueEntry m={m} value={value} onChange={setValue} />
                           <button type="button" aria-label={`Augmenter ${m.name}`} onClick={() => setValue(stepValue(m, value, 1))}><Plus /></button>
                         </div>
                       </div>
@@ -372,7 +373,7 @@ function MeasureSheetBody({ m, value, onClose, onChange }: { m: Measurement; val
     <>
       {m.targetLabel && <p className="px-sheet-target">{m.targetLabel}</p>}
       <div className="px-sheet-value">
-        <span className="px-sheet-number">{display(value)}</span>
+        <ValueEntry m={m} value={value} onChange={onChange} big />
         {m.unit && <span className="px-sheet-unit">{m.unit}</span>}
       </div>
       <div className="px-sheet-stepper">

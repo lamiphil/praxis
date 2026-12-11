@@ -30,3 +30,16 @@ export function stepValue(m: Measurement, value: string, direction: number) {
   const snapped = Math.round(raw / step) * step;
   return String(Number(Math.min(optional(m.max) ?? Infinity, Math.max(optional(m.min) ?? 0, snapped)).toFixed(6)));
 }
+
+// Typed value: accepts a comma, clamps to the bounds and snaps to the step,
+// since the server rejects anything else. '' clears; null means not a number.
+export function parseEntry(m: Measurement, raw: string): string | null {
+  const text = raw.trim().replace(',', '.');
+  if (text === '') return '';
+  const v = Number(text);
+  if (!Number.isFinite(v)) return null;
+  const step = Number(m.step);
+  const clamped = Math.min(optional(m.max) ?? Infinity, Math.max(optional(m.min) ?? 0, v));
+  const snapped = Math.round(clamped / step) * step;
+  return String(Number(Math.min(optional(m.max) ?? Infinity, snapped).toFixed(6)));
+}

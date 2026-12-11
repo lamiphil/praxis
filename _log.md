@@ -1,5 +1,16 @@
 # Praxis - Log
 
+## 2026-12-11 - React SPA: type a measure value (branch feat/spa)
+
+**2026-12-11 | 12:37**
+
+Philippe wanted to type a value as well as use −/+.
+
+- The number between − and + (and the big number in the measure sheet) is now a button. Tapping or clicking it turns it into a decimal field (`inputMode=decimal`, so phones show the number pad). Enter or leaving the field keeps the value, Escape cancels.
+- A comma works. The value is clamped to the measure bounds and snapped to its step, since the server rejects anything else (6,8 h becomes 6,75). Text that is not a number is ignored. An empty field clears the value, and the server then saves the default if the measure has one.
+- Also fixed "Plus d'options" in the settings sheets: the drawer's swipe handler captured clicks on the `<summary>`, so it never opened. It now has role=button, which the drawer ignores.
+- Tests: new Playwright entry check on phone and computer (24 passes); the other suites still pass.
+
 ## 2026-12-11 - React SPA: computer layout (branch feat/spa)
 
 **2026-12-11 | 12:06**

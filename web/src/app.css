@@ -245,7 +245,7 @@
 .px-measure[data-state="outside"] .px-measure-sub { color: var(--warm); }
 
 .px-stepper { flex: none; display: flex; align-items: center; gap: 2px; }
-.px-stepper > button {
+.px-stepper > button:not(.px-entry) {
   width: 36px;
   min-height: 36px;
   padding: 0;
@@ -727,4 +727,35 @@ button.set-row:active:not(:disabled), a.set-row:active { transform: none; backgr
   .trend-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
   .trend-grid .trend-card { margin-top: 0; }
   .trend-grid .trend-card.is-wide { grid-column: 1 / -1; }
+}
+
+/* Typed entry: the number between − and + is a button that becomes a field. */
+.px-entry {
+  flex: none;
+  width: 60px;
+  min-height: 0;
+  padding: 0;
+  color: inherit;
+  font: inherit;
+  background: none;
+  border: 0;
+  border-radius: 8px;
+  box-shadow: none;
+  cursor: text;
+}
+.px-entry:active:not(:disabled) { transform: none; }
+@media (hover: hover) and (pointer: fine) { .px-entry:hover { background: var(--surface-2); } }
+.px-entry-input { height: 36px; color: var(--text); caret-color: var(--accent-ink); }
+.px-entry-input:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 0; }
+.px-entry.px-sheet-number, input.px-sheet-number { font-family: var(--serif) !important; font-size: 3.6rem !important; font-weight: 600 !important; line-height: 1 !important; }
+button.px-sheet-number { width: auto; padding: 0 6px; }
+input.px-sheet-number {
+  width: 5ch;
+  height: auto;
+  min-height: 0 !important;
+  padding: 0 !important;
+  font-size: 3.6rem !important;
+  text-align: center;
+  background: transparent !important;
+  border: 0 !important;
 }
