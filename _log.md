@@ -1,5 +1,11 @@
 # Praxis - Log
 
+## 2026-12-11 - React SPA: scales picked in one tap (branch feat/spa)
+
+**2026-12-11 | 13:10**
+
+Philippe found that opening a sheet to rate Productivité was one step too many. Each scale in Ressenti now shows its buttons directly under "Ta journée", with the same size and a "–" to clear. The scale sheet is gone; the sheet now only opens for numeric measures. Playwright suites updated and passing.
+
 ## 2026-12-11 - React SPA: type a measure value (branch feat/spa)
 
 **2026-12-11 | 12:37**

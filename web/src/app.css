@@ -480,6 +480,8 @@ button.archived-toggle { cursor: pointer; font: inherit; font-size: .86rem; }
 .px-hero-head h3 { font-family: var(--serif); font-size: 1.15rem; font-weight: 600; }
 .px-hero-head p { color: var(--muted); font-size: .78rem; }
 .px-hero .px-segments { background: var(--surface-2); }
+.px-hero-scale { border-top: 1px solid var(--line); }
+.px-hero-scale .px-hero-head h3 { font-family: inherit; font-size: 1rem; }
 
 button.px-scale-row {
   width: 100%;

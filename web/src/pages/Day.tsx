@@ -2,13 +2,12 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion, type PanInfo } from 'motion/react';
 import { Drawer } from '@base-ui/react/drawer';
 import { type Day, type Draft, type Measurement, draftFrom, fetchDay, saveDraft } from '../api';
-import { Chevron } from '../chrome';
 import { navigate, useLocation } from '../router';
 import { Sheet } from '../sheet';
 import { ValueEntry } from '../entry';
 import { useArrowKeys, useFinePointer } from '../hooks';
 import { EASE_OUT, Minus, Plus, Segments } from '../ui';
-import { display, stateOf, stepValue } from '../measure';
+import { stateOf, stepValue } from '../measure';
 
 type SaveState = 'saved' | 'empty' | 'dirty' | 'saving' | 'error';
 
@@ -270,12 +269,20 @@ export function DayPage() {
                 {scales.map((m) => {
                   const value = draft.values.get(m.id) ?? '';
                   return (
-                    <button key={m.id} type="button" className="px-measure px-scale-row" data-state={stateOf(m, value)} onClick={() => setSheet(m)}>
-                      <span className="px-dot" aria-hidden="true" />
-                      <span className="px-measure-name">{m.name}</span>
-                      <span className="px-scale-value" data-empty={value === '' || undefined}>{value === '' ? '–' : display(value)}</span>
-                      <Chevron />
-                    </button>
+                    <div key={m.id} className="px-hero px-hero-scale" data-set={value !== '' || undefined}>
+                      <div className="px-hero-head">
+                        <h3>{m.name}</h3>
+                        {m.hint && <p>{m.hint}</p>}
+                      </div>
+                      <Segments
+                        name={`scale-${m.id}`}
+                        label={m.name}
+                        large
+                        options={m.scale}
+                        value={value}
+                        onChange={(v) => update((d) => ({ ...d, values: new Map(d.values).set(m.id, v) }))}
+                      />
+                    </div>
                   );
                 })}
               </div>
@@ -289,7 +296,6 @@ export function DayPage() {
           <MeasureSheetBody
             m={m}
             value={draft.values.get(m.id) ?? ''}
-            onClose={() => setSheet(null)}
             onChange={(v) => update((d) => ({ ...d, values: new Map(d.values).set(m.id, v) }))}
           />
         )}
@@ -344,31 +350,8 @@ function Header({ day, save, onRetry, onPick }: { day: Day; save: SaveState; onR
   );
 }
 
-// Numbers get big −/+ buttons; scales get their values. Picking a scale value
-// closes the sheet, since that is the only thing to do there.
-function MeasureSheetBody({ m, value, onClose, onChange }: { m: Measurement; value: string; onClose: () => void; onChange: (v: string) => void }) {
-  if (m.isScale) {
-    return (
-      <>
-        {m.hint && <Drawer.Description className="px-sheet-target">{m.hint}</Drawer.Description>}
-        <div className="px-sheet-scale">
-          <Segments
-            name={`sheet-${m.id}`}
-            label={m.name}
-            large
-            none={false}
-            options={m.scale}
-            value={value}
-            onChange={(v) => { onChange(v); setTimeout(onClose, 260); }}
-          />
-        </div>
-        <div className="px-sheet-actions">
-          <button type="button" className="px-sheet-clear" onClick={() => { onChange(''); onClose(); }}>Effacer</button>
-          <Drawer.Close className="primary-action">OK</Drawer.Close>
-        </div>
-      </>
-    );
-  }
+// Numbers get big −/+ buttons and a field to type the value.
+function MeasureSheetBody({ m, value, onChange }: { m: Measurement; value: string; onChange: (v: string) => void }) {
   return (
     <>
       {m.targetLabel && <p className="px-sheet-target">{m.targetLabel}</p>}
