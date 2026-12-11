@@ -24,5 +24,5 @@ export function useLocation(): string {
 export function onLinkClick(event: MouseEvent<HTMLAnchorElement>) {
   if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
   event.preventDefault();
-  navigate(event.currentTarget.getAttribute('href') ?? '/app/day');
+  navigate(event.currentTarget.getAttribute('href') ?? '/day');
 }

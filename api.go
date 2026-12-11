@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -36,6 +37,18 @@ func writeJSONError(w http.ResponseWriter, status int, message string) {
 
 // spaShell serves the same index.html for every /app/ route; the client
 // router picks the page.
+// appRedirect keeps links from the /app/ preview working after the cutover.
+func appRedirect(w http.ResponseWriter, r *http.Request) {
+	target := strings.TrimPrefix(r.URL.Path, "/app")
+	if target == "/" {
+		target = "/day"
+	}
+	if r.URL.RawQuery != "" {
+		target += "?" + r.URL.RawQuery
+	}
+	http.Redirect(w, r, target, http.StatusMovedPermanently)
+}
+
 func (a *App) spaShell(w http.ResponseWriter, _ *http.Request) {
 	data, err := fs.ReadFile(assets, "static/app/index.html")
 	if err != nil {
@@ -182,20 +195,8 @@ func (a *App) apiSaveDay(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// formAction is the body of a POST handler, shared by the HTML pages and the
-// JSON API. Every returned error is a client error.
+// formAction is the body of a form POST handler.
 type formAction func(r *http.Request) error
-
-// htmlForm adapts an action for the HTML pages: 400 text or 303 to back.
-func htmlForm(action formAction, back string) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		if err := action(r); err != nil {
-			http.Error(w, err.Error(), http.StatusBadRequest)
-			return
-		}
-		http.Redirect(w, r, back, http.StatusSeeOther)
-	}
-}
 
 // apiForm adapts an action for the JSON API: 400 JSON error or 204.
 func apiForm(action formAction) http.HandlerFunc {

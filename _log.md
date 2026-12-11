@@ -1,6 +1,18 @@
 # Praxis - Log
 
-## 2026-12-11 - Day rating becomes an ordinary scale (branch feat/spa)
+## 2026-12-11 - New app at the real URLs (v0.9.0)
+
+**2026-12-11 | 14:07**
+
+Full cutover to the React app, released as `v0.9.0`.
+
+- `/day`, `/calendar`, `/trends`, `/settings`, `/habits`, `/measurements` and `/scales` now serve the app shell. `/` still redirects to `/day`, so the PWA start URL and the reminder links keep working. `/app/...` links from the preview get a 301 to the same page without the prefix.
+- The old Go templates and their form routes are gone (`POST /day`, `/habits…`, `/measurements…`, `/scales…`), along with `day.js`, `reorder.js`, `trends.js`, `push.js` and SortableJS. Saves go only through `/api/…`. Login, logout, CSV exports and push subscribe stay server-side.
+- Template-only fields and helpers were removed (`htmlForm`, trend hrefs, `DoneCount`, `DerivedOpLabel`).
+- Tests: the HTML route tests now check the app shell, the login redirect, the `/app/` redirect and the same data through the JSON API. Playwright suites pass on the real URLs (rating 9, pages 33, entry 24, desktop 13, options 6, touch swipe ok); the only failure is the known mouse-drag swipe in phone emulation.
+- Includes the day rating migration (drops `days.rating`). Rollback to `0.8.4` needs the R2 backup taken before the deploy.
+
+## 2026-12-11 - Day rating becomes an ordinary scale
 
 **2026-12-11 | 13:55**
 
@@ -15,13 +27,13 @@ Philippe wanted "Ta journée" to be a scale like any other, in the backend and t
 - Before deploy: the Grafana `Praxis — Habitudes` trend query uses `COALESCE(<note-journee>, d.rating)` and must drop `d.rating`.
 - Tests: Go tests updated (new: rating as ordinary scale, complete/partial statuses, migration drops the column). New Playwright `rating-test.mjs` (9 passes); the other suites still pass.
 
-## 2026-12-11 - React SPA: scales picked in one tap (branch feat/spa)
+## 2026-12-11 - React SPA: scales picked in one tap
 
 **2026-12-11 | 13:10**
 
 Philippe found that opening a sheet to rate Productivité was one step too many. Each scale in Ressenti now shows its buttons directly under "Ta journée", with the same size and a "–" to clear. The scale sheet is gone; the sheet now only opens for numeric measures. Playwright suites updated and passing.
 
-## 2026-12-11 - React SPA: type a measure value (branch feat/spa)
+## 2026-12-11 - React SPA: type a measure value
 
 **2026-12-11 | 12:37**
 
@@ -32,7 +44,7 @@ Philippe wanted to type a value as well as use −/+.
 - Also fixed "Plus d'options" in the settings sheets: the drawer's swipe handler captured clicks on the `<summary>`, so it never opened. It now has role=button, which the drawer ignores.
 - Tests: new Playwright entry check on phone and computer (24 passes); the other suites still pass.
 
-## 2026-12-11 - React SPA: computer layout (branch feat/spa)
+## 2026-12-11 - React SPA: computer layout
 
 **2026-12-11 | 12:06**
 
@@ -45,7 +57,7 @@ Philippe also uses Praxis from a computer and wanted it to fit there, with the p
 - Mouse: rows get hover states. Swipe-to-navigate is off with a mouse or trackpad because it fought text selection. Touch swipe is unchanged.
 - Tests: new desktop Playwright check (13 passes). The phone suites still pass, including the real touch swipe.
 
-## 2026-12-10 - React SPA: simpler settings, Ressenti on Journée (branch feat/spa)
+## 2026-12-10 - React SPA: simpler settings, Ressenti on Journée
 
 **2026-12-11 | 11:05**
 
@@ -58,7 +70,7 @@ Philippe found the settings pages too dense and the Productivité scale breaking
 - Fixed a live bug: reordering Mesures or Échelles always failed with "order is incomplete" once the other kind existed, since the store wanted every measurement id. `ReorderMeasurements` now swaps the given rows among the positions they already hold.
 - Tests: Go store test for subset reorder; Playwright 34 checks on a copy of the live data, no console errors.
 
-## 2026-12-10 - React SPA revamp: all pages (branch feat/spa)
+## 2026-12-10 - React SPA revamp: all pages
 
 **2026-12-10 | 16:42**
 
@@ -71,7 +83,7 @@ Calendrier, Tendances, Réglages, Habitudes, Mesures and Échelles now run in th
 - Tests: Go API tests (calendar, trends, settings, habit create/reorder/archive, measurement and scale create/delete, JSON 400s, HTML redirect kept). Playwright on a copy of the live data: 23 checks across all pages (in-place navigation, month swipe, range switch, create/edit/archive/reactivate, keyboard and touch reorder, server error display, Back, no console errors).
 - Next: cutover (app on the real URLs, HTML pages removed), then release.
 
-## 2026-12-10 - React SPA revamp: Journée (branch feat/spa)
+## 2026-12-10 - React SPA revamp: Journée
 
 **2026-12-10 | 14:07**
 
@@ -82,6 +94,31 @@ Path B (React/Vite SPA embedded in Go) was chosen over Go templates for UI revam
 - Docker: a `node:24-alpine` stage type-checks and builds the app into `static/app`; the final image stays distroless.
 - Tests: Go API tests (401 without session, load, save, invalid date/rating/habit). Playwright on a copy of the live data: autosave, flush of a pending change before a day change, URL and Back navigation, touch swipe, in-app tab link, 401 → `/login`, no console errors.
 - Next: Calendrier, Tendances, Réglages and the settings pages; then move the app to the real URLs and remove the HTML pages.
+
+## 2026-12-10 - "Aujourd'hui" pill on the day page (v0.8.3)
+
+**2026-12-10 | 11:32**
+
+Added a soft "Aujourd'hui" pill under the date title on `/day` so a past day can jump back to today without using the arrows.
+
+- Prototyped four variants behind a throwaway `?variant=A|B|C|D` switch (pill under date, round icon button in the header, floating chip above the save bar, text link under the header) and compared them with Playwright screenshots on iPhone 13 and desktop. Kept the pill: clearest tie to the date, no new icon vocabulary, no overlap with the sticky save button.
+- Final markup is one anchor inside `.date-picker`, rendered only when `.Day.Date != .Today`: `<a class="today-pill" href="/day">`. No JS, CSP-safe, works without cookies.
+- Styling uses `--accent-soft` / `--accent-ink`, `min-height: 32px`, 14 px back-arrow SVG, `position: relative; z-index: 2` so the pill sits above the `.date-input` overlay and catches the tap. Focus-visible outline uses `--accent`.
+- Tests: `go vet` and `go test ./... -count=1` pass. Playwright acceptance (iPhone 13) checks the pill is absent on today, present on a past day with text `Aujourd'hui` and `href=/day`, and that clicking it lands back on today with the pill gone.
+- Released as `v0.8.3`, published to GHCR via the existing workflow.
+
+**2026-12-10 | 11:50**
+
+Scouted agent skills for a second UI revamp and compared two stack paths.
+
+- Searched the skills.sh registry and the aiforui.dev and jakub.kr catalogs. The shortlist covers visual design (frontend-design, impeccable), design system, components (shadcn, Tailwind 4, Vite, React), htmx, motion, charts and review/QA.
+- Compared path (a), Go templates with modern CSS/htmx, against path (b), a React/Vite SPA built in a Docker stage and embedded in the Go binary. Path (b) costs a JSON API, the no-JS fallback, service-worker caching changes, new tests and a larger JS bundle. The strict CSP and the origin check can stay.
+- Decision: install no new skills. Activate the already installed pick-ui-library, prototype, variant, state-machine, break, interface-review, ask-emil and learn-taste.
+- Decision: prototype the Journée screen on both paths before choosing. No code changed.
+
+### Next step
+
+- Prototype Journée on both paths in a separate worktree, then compare on a phone.
 
 ## 2026-12-08 - Habitudes dérivées d'une mesure (v0.8.0)
 

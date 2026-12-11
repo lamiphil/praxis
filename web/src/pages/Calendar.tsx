@@ -19,7 +19,7 @@ export function CalendarPage() {
   const direction = data && shown.current && data.month !== shown.current ? (data.month > shown.current ? 1 : -1) : 0;
   if (data) shown.current = data.month;
   const fine = useFinePointer();
-  const go = (target: string) => navigate(`/app/calendar?month=${target}`);
+  const go = (target: string) => navigate(`/calendar?month=${target}`);
   useArrowKeys(
     () => { if (data) go(data.previous); },
     () => { if (data?.canGoNext) go(data.next); },
@@ -37,7 +37,7 @@ export function CalendarPage() {
   return (
     <main id="main" className="page narrow">
       <header className="month-header">
-        <Link className="icon-button" href={`/app/calendar?month=${data.previous}`} aria-label="Mois précédent">
+        <Link className="icon-button" href={`/calendar?month=${data.previous}`} aria-label="Mois précédent">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6" /></svg>
         </Link>
         <div>
@@ -45,7 +45,7 @@ export function CalendarPage() {
           <h1>{data.monthLabel}</h1>
         </div>
         {data.canGoNext ? (
-          <Link className="icon-button" href={`/app/calendar?month=${data.next}`} aria-label="Mois suivant">
+          <Link className="icon-button" href={`/calendar?month=${data.next}`} aria-label="Mois suivant">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6" /></svg>
           </Link>
         ) : <span className="icon-button is-disabled" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m9 18 6-6-6-6" /></svg></span>}
@@ -76,7 +76,7 @@ export function CalendarPage() {
               <Link
                 key={cell.date}
                 className={`calendar-day ${cell.status}${cell.today ? ' today' : ''}`}
-                href={`/app/day?date=${cell.date}`}
+                href={`/day?date=${cell.date}`}
                 aria-label={cell.label}
                 aria-current={cell.today ? 'date' : undefined}
               >

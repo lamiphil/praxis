@@ -17,7 +17,7 @@ export function TrendsPage() {
   const { data, error } = useResource<Trends>(`/api/trends?range=${encodeURIComponent(range)}${archived ? '&archived=1' : ''}`);
   if (!data) return <PageState error={error} narrow={false} />;
 
-  const href = (days: number, withArchived: boolean) => `/app/trends?range=${days}${withArchived ? '&archived=1' : ''}`;
+  const href = (days: number, withArchived: boolean) => `/trends?range=${days}${withArchived ? '&archived=1' : ''}`;
   const { dates } = data.data;
   const byKey = new Map(data.data.measurements.map((m) => [m.key, m]));
   const empty = data.summaries.length === 0;

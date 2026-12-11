@@ -18,11 +18,13 @@ func TestAPIAnswers401WithoutSession(t *testing.T) {
 			t.Fatalf("%s /api/day without session = %d, want 401", method, response.Code)
 		}
 	}
-	// The shell itself still redirects like any page.
-	response := httptest.NewRecorder()
-	mux.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/app/day", nil))
-	if response.Code != http.StatusSeeOther {
-		t.Fatalf("GET /app/day without session = %d, want 303", response.Code)
+	// Pages serve the app shell, so they still redirect to the login page.
+	for _, page := range []string{"/", "/day", "/calendar", "/trends", "/settings", "/habits", "/measurements", "/scales"} {
+		response := httptest.NewRecorder()
+		mux.ServeHTTP(response, httptest.NewRequest(http.MethodGet, page, nil))
+		if response.Code != http.StatusSeeOther || response.Header().Get("Location") != "/login" {
+			t.Fatalf("GET %s without session = %d %q, want 303 to /login", page, response.Code, response.Header().Get("Location"))
+		}
 	}
 }
 
@@ -169,9 +171,9 @@ func TestAPIHabitActions(t *testing.T) {
 			t.Fatalf("POST %s %v = %d, want JSON 400", bad.path, bad.form, r.Code)
 		}
 	}
-	// The HTML form still redirects back to its page.
-	if r := post("/habits/reactivate", url.Values{"id": {id}}); r.Code != http.StatusSeeOther || r.Header().Get("Location") != "/habits" {
-		t.Fatalf("HTML reactivate = %d %q", r.Code, r.Header().Get("Location"))
+	// The HTML form routes are gone: only the API saves.
+	if r := post("/habits/reactivate", url.Values{"id": {id}}); r.Code != http.StatusMethodNotAllowed && r.Code != http.StatusNotFound {
+		t.Fatalf("old HTML reactivate = %d, want 404/405", r.Code)
 	}
 }
 

@@ -48,23 +48,6 @@ func (h Habit) LinkedMeasurementID() int64 {
 	return *h.DerivedMeasurementID
 }
 
-// DerivedOpLabel returns the French display form for the stored operator.
-func (h Habit) DerivedOpLabel() string {
-	switch h.DerivedOp {
-	case "<":
-		return "<"
-	case "<=":
-		return "≤"
-	case ">":
-		return ">"
-	case ">=":
-		return "≥"
-	case "==":
-		return "="
-	}
-	return ""
-}
-
 // DerivedThresholdDisplay returns the threshold rendered for HTML attributes.
 func (h Habit) DerivedThresholdDisplay() string {
 	if h.DerivedThreshold == nil {

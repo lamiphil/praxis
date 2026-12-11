@@ -14,9 +14,9 @@ export function SettingsPage() {
 
       <h2 className="set-group">Suivi</h2>
       <nav className="px-list" aria-label="Suivi">
-        <Link className="set-row" href="/app/habits"><span className="set-row-name">Habitudes</span><span className="set-row-meta">À cocher</span><Chevron /></Link>
-        <Link className="set-row" href="/app/measurements"><span className="set-row-name">Mesures</span><span className="set-row-meta">Avec − et +</span><Chevron /></Link>
-        <Link className="set-row" href="/app/scales"><span className="set-row-name">Échelles</span><span className="set-row-meta">Une note</span><Chevron /></Link>
+        <Link className="set-row" href="/habits"><span className="set-row-name">Habitudes</span><span className="set-row-meta">À cocher</span><Chevron /></Link>
+        <Link className="set-row" href="/measurements"><span className="set-row-name">Mesures</span><span className="set-row-meta">Avec − et +</span><Chevron /></Link>
+        <Link className="set-row" href="/scales"><span className="set-row-name">Échelles</span><span className="set-row-meta">Une note</span><Chevron /></Link>
       </nav>
 
       <h2 className="set-group">Rappel</h2>

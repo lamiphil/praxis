@@ -104,7 +104,7 @@ export function DayPage() {
 
   const go = useCallback((date: string) => {
     if (!day || !date || date === day.date || date > day.today) return;
-    navigate(`/app/day?date=${date}`);
+    navigate(`/day?date=${date}`);
   }, [day]);
 
   const fine = useFinePointer();

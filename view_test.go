@@ -20,13 +20,6 @@ func TestDayPageDateLabels(t *testing.T) {
 	}
 }
 
-func TestDayPageDoneCount(t *testing.T) {
-	page := dayPage{Day: Day{Habits: []Habit{{Done: true}, {}, {Done: true}}}}
-	if got := page.DoneCount(); got != 2 {
-		t.Fatalf("DoneCount = %d, want 2", got)
-	}
-}
-
 func TestCalendarCellLabel(t *testing.T) {
 	for _, test := range []struct {
 		cell calendarCell

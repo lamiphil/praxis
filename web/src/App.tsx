@@ -12,13 +12,13 @@ import { useLocation } from './router';
 type Route = { tab: string; exact: boolean; Page: () => ReactNode };
 
 const ROUTES: Record<string, Route> = {
-  '/app/day': { tab: 'day', exact: true, Page: DayPage },
-  '/app/calendar': { tab: 'calendar', exact: true, Page: CalendarPage },
-  '/app/trends': { tab: 'trends', exact: true, Page: TrendsPage },
-  '/app/settings': { tab: 'settings', exact: true, Page: SettingsPage },
-  '/app/habits': { tab: 'settings', exact: false, Page: HabitsPage },
-  '/app/measurements': { tab: 'settings', exact: false, Page: MeasurementsPage },
-  '/app/scales': { tab: 'settings', exact: false, Page: ScalesPage },
+  '/day': { tab: 'day', exact: true, Page: DayPage },
+  '/calendar': { tab: 'calendar', exact: true, Page: CalendarPage },
+  '/trends': { tab: 'trends', exact: true, Page: TrendsPage },
+  '/settings': { tab: 'settings', exact: true, Page: SettingsPage },
+  '/habits': { tab: 'settings', exact: false, Page: HabitsPage },
+  '/measurements': { tab: 'settings', exact: false, Page: MeasurementsPage },
+  '/scales': { tab: 'settings', exact: false, Page: ScalesPage },
 };
 
 export function App() {
@@ -28,7 +28,7 @@ export function App() {
     return (
       <>
         <TabBar current="" exact />
-        <main id="main" className="page narrow"><p className="empty">Page introuvable. <a href="/app/day">Retour à la Journée</a></p></main>
+        <main id="main" className="page narrow"><p className="empty">Page introuvable. <a href="/day">Retour à la Journée</a></p></main>
       </>
     );
   }

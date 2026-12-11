@@ -178,18 +178,15 @@ type trendSummary struct {
 }
 
 type trendRange struct {
-	Days    int    `json:"days"`
-	Current bool   `json:"current"`
-	Href    string `json:"-"`
+	Days    int  `json:"days"`
+	Current bool `json:"current"`
 }
 
 type trendsPage struct {
-	Data         template.JS    `json:"-"`
 	Summaries    []trendSummary `json:"summaries"`
 	Range        int            `json:"range"`
 	ShowArchived bool           `json:"showArchived"`
 	Ranges       []trendRange   `json:"ranges"`
-	ArchivedHref string         `json:"-"`
 }
 
 type settingsPage struct {
@@ -315,10 +312,11 @@ func (a *App) routes() (*http.ServeMux, error) {
 	mux.HandleFunc("GET /login", a.loginPage)
 	mux.HandleFunc("POST /login", a.login)
 	mux.HandleFunc("POST /logout", a.auth(a.logout))
-	mux.HandleFunc("GET /", a.auth(a.home))
-	mux.HandleFunc("GET /day", a.auth(a.dayPage))
-	mux.HandleFunc("POST /day", a.auth(a.saveDay))
-	mux.HandleFunc("GET /app/", a.auth(a.spaShell))
+	mux.HandleFunc("GET /{$}", a.auth(a.home))
+	for _, page := range []string{"/day", "/calendar", "/trends", "/settings", "/habits", "/measurements", "/scales"} {
+		mux.HandleFunc("GET "+page, a.auth(a.spaShell))
+	}
+	mux.HandleFunc("GET /app/", appRedirect)
 	mux.HandleFunc("GET /api/day", a.apiAuth(a.apiDay))
 	mux.HandleFunc("POST /api/day", a.apiAuth(a.apiSaveDay))
 	mux.HandleFunc("GET /api/calendar", a.apiAuth(a.apiCalendar))
@@ -337,24 +335,8 @@ func (a *App) routes() (*http.ServeMux, error) {
 	mux.HandleFunc("POST /api/scales", a.apiAuth(apiForm(a.saveScaleAction)))
 	mux.HandleFunc("POST /api/scales/delete", a.apiAuth(apiForm(a.deleteMeasurementAction)))
 	mux.HandleFunc("POST /api/scales/reorder", a.apiAuth(apiForm(a.reorderMeasurementsAction)))
-	mux.HandleFunc("GET /calendar", a.auth(a.calendar))
-	mux.HandleFunc("GET /trends", a.auth(a.trends))
-	mux.HandleFunc("GET /settings", a.auth(a.settings))
 	mux.HandleFunc("POST /push/subscribe", a.auth(a.subscribePush))
 	mux.HandleFunc("POST /push/unsubscribe", a.auth(a.unsubscribePush))
-	mux.HandleFunc("GET /habits", a.auth(a.habits))
-	mux.HandleFunc("POST /habits", a.auth(htmlForm(a.saveHabitAction, "/habits")))
-	mux.HandleFunc("POST /habits/reorder", a.auth(htmlForm(a.reorderHabitsAction, "/habits")))
-	mux.HandleFunc("POST /habits/archive", a.auth(htmlForm(a.archiveHabitAction, "/habits")))
-	mux.HandleFunc("POST /habits/reactivate", a.auth(htmlForm(a.reactivateHabitAction, "/habits")))
-	mux.HandleFunc("GET /measurements", a.auth(a.measurements))
-	mux.HandleFunc("POST /measurements", a.auth(htmlForm(a.saveMeasurementAction, "/measurements")))
-	mux.HandleFunc("POST /measurements/delete", a.auth(htmlForm(a.deleteMeasurementAction, "/measurements")))
-	mux.HandleFunc("POST /measurements/reorder", a.auth(htmlForm(a.reorderMeasurementsAction, "/measurements")))
-	mux.HandleFunc("GET /scales", a.auth(a.scales))
-	mux.HandleFunc("POST /scales", a.auth(htmlForm(a.saveScaleAction, "/scales")))
-	mux.HandleFunc("POST /scales/delete", a.auth(htmlForm(a.deleteMeasurementAction, "/scales")))
-	mux.HandleFunc("POST /scales/reorder", a.auth(htmlForm(a.reorderMeasurementsAction, "/scales")))
 	mux.HandleFunc("GET /export.csv", a.auth(a.exportCSV))
 	mux.HandleFunc("GET /measurements.csv", a.auth(a.exportMeasurementsCSV))
 	return mux, nil
@@ -428,19 +410,6 @@ func (a *App) logout(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, "/login", http.StatusSeeOther)
 }
 
-func (a *App) dayPage(w http.ResponseWriter, r *http.Request) {
-	page, status, err := a.buildDayPage(r.URL.Query().Get("date"))
-	if err != nil {
-		a.serverError(w, err)
-		return
-	}
-	if status != 0 {
-		http.Error(w, "date invalide", status)
-		return
-	}
-	a.render(w, "day.html", page)
-}
-
 // buildDayPage loads one day for the HTML page and the JSON API. A non-zero
 // status means the date is invalid or in the future.
 func (a *App) buildDayPage(date string) (dayPage, int, error) {
@@ -465,15 +434,6 @@ func (a *App) buildDayPage(date string) (dayPage, int, error) {
 		CanGoNext:    next <= today,
 		Measurements: dayMeasurementViews(day.Measurements),
 	}, 0, nil
-}
-
-func (a *App) saveDay(w http.ResponseWriter, r *http.Request) {
-	date, err := a.saveDayForm(r)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
-		return
-	}
-	http.Redirect(w, r, "/day?date="+url.QueryEscape(date), http.StatusSeeOther)
 }
 
 // saveDayForm parses the Journée form body (shared by POST /day and
@@ -507,19 +467,6 @@ func (a *App) saveDayForm(r *http.Request) (string, error) {
 		return "", err
 	}
 	return date, nil
-}
-
-func (a *App) calendar(w http.ResponseWriter, r *http.Request) {
-	page, status, err := a.buildCalendar(r.URL.Query().Get("month"))
-	if err != nil {
-		a.serverError(w, err)
-		return
-	}
-	if status != 0 {
-		http.Error(w, "mois invalide", status)
-		return
-	}
-	a.render(w, "calendar.html", page)
 }
 
 // buildCalendar loads one month (YYYY-MM, default current). A non-zero status
@@ -571,22 +518,6 @@ func (a *App) buildCalendar(month string) (calendarPage, int, error) {
 		CanGoNext:  first.AddDate(0, 1, 0).Format("2006-01") <= today[:7],
 		Cells:      cells,
 	}, 0, nil
-}
-
-func (a *App) trends(w http.ResponseWriter, r *http.Request) {
-	page, data, err := a.buildTrends(r.URL.Query().Get("range"), r.URL.Query().Get("archived") == "1")
-	if err != nil {
-		a.serverError(w, err)
-		return
-	}
-	encoded, err := json.Marshal(data)
-	if err != nil {
-		a.serverError(w, err)
-		return
-	}
-	// json.Marshal escapes <, > and &, so user-defined names cannot close the script element.
-	page.Data = template.JS(encoded)
-	a.render(w, "trends.html", page)
 }
 
 // buildTrends computes the Tendances summaries and chart series. Unknown
@@ -690,34 +621,10 @@ func (a *App) buildTrends(rangeParam string, showArchived bool) (trendsPage, tre
 	}
 
 	for _, n := range []int{7, 30, 90} {
-		href := "/trends?range=" + strconv.Itoa(n)
-		if showArchived {
-			href += "&archived=1"
-		}
-		page.Ranges = append(page.Ranges, trendRange{Days: n, Current: n == rangeDays, Href: href})
-	}
-	page.ArchivedHref = "/trends?range=" + strconv.Itoa(rangeDays)
-	if !showArchived {
-		page.ArchivedHref += "&archived=1"
+		page.Ranges = append(page.Ranges, trendRange{Days: n, Current: n == rangeDays})
 	}
 
 	return page, data, nil
-}
-
-func (a *App) settings(w http.ResponseWriter, _ *http.Request) {
-	a.render(w, "settings.html", settingsPage{
-		PushAvailable:  a.pushConfigured(),
-		VAPIDPublicKey: a.vapidPublicKey,
-	})
-}
-
-func (a *App) habits(w http.ResponseWriter, _ *http.Request) {
-	page, err := a.buildHabits()
-	if err != nil {
-		a.serverError(w, err)
-		return
-	}
-	a.render(w, "habits.html", page)
 }
 
 func (a *App) buildHabits() (habitsPage, error) {
@@ -848,15 +755,6 @@ func (a *App) reorderHabitsAction(r *http.Request) error {
 	return a.store.ReorderHabits(ids)
 }
 
-func (a *App) measurements(w http.ResponseWriter, _ *http.Request) {
-	page, err := a.buildMeasurements()
-	if err != nil {
-		a.serverError(w, err)
-		return
-	}
-	a.render(w, "measurements.html", page)
-}
-
 func (a *App) buildMeasurements() (measurementsPage, error) {
 	measurements, err := a.store.NumericMeasurements()
 	if err != nil {
@@ -870,15 +768,6 @@ func (a *App) buildMeasurements() (measurementsPage, error) {
 		Measurements: views,
 		New:          newMeasurementView(Measurement{Kind: KindNumeric, Step: 1, Min: defaultNumericMin, Max: defaultNumericMax}, nil),
 	}, nil
-}
-
-func (a *App) scales(w http.ResponseWriter, _ *http.Request) {
-	page, err := a.buildScales()
-	if err != nil {
-		a.serverError(w, err)
-		return
-	}
-	a.render(w, "scales.html", page)
 }
 
 func (a *App) buildScales() (scalesPage, error) {

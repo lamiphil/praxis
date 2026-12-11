@@ -66,18 +66,6 @@ func (p dayPage) VisibleHabits() []Habit {
 	return out
 }
 
-// DoneCount counts checked habits in the visible set (derived habits are
-// hidden on the Journée page).
-func (p dayPage) DoneCount() int {
-	count := 0
-	for _, habit := range p.VisibleHabits() {
-		if habit.Done {
-			count++
-		}
-	}
-	return count
-}
-
 // Label is the accessible name of a calendar day.
 func (c calendarCell) Label() string {
 	t, ok := parseISODate(c.Date)

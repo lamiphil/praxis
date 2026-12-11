@@ -28,61 +28,28 @@ func TestServiceWorkerUsesRootScope(t *testing.T) {
 	}
 }
 
-func TestSettingsRouteContainsReminderAndTrendsDoesNot(t *testing.T) {
-	store := testStore(t)
-	templates, err := template.ParseFS(assets, "templates/*.html")
-	if err != nil {
-		t.Fatal(err)
-	}
-	location, err := time.LoadLocation("America/Toronto")
-	if err != nil {
-		t.Fatal(err)
-	}
-	app := &App{
-		store:           store,
-		templates:       templates,
-		location:        location,
-		trustedHeader:   "X-Authentik-Username",
-		vapidPublicKey:  "public-key",
-		vapidPrivateKey: "private-key",
-		now:             func() time.Time { return time.Date(2026, 11, 25, 12, 0, 0, 0, location) },
-	}
-	mux, err := app.routes()
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	for _, test := range []struct {
-		path            string
-		wantReminder    bool
-		wantCurrentLink string
-		wantPushScript  bool
-	}{
-		{"/settings", true, `aria-current="page" href="/settings"`, true},
-		{"/trends", false, `aria-current="page" href="/trends"`, false},
-	} {
-		request := httptest.NewRequest(http.MethodGet, test.path, nil)
-		request.Header.Set("X-Authentik-Username", "lamiphil")
-		response := httptest.NewRecorder()
-		mux.ServeHTTP(response, request)
+func TestPagesServeTheAppShell(t *testing.T) {
+	_, mux := testApp(t)
+	for _, page := range []string{"/day", "/calendar", "/trends", "/settings", "/habits", "/measurements", "/scales"} {
+		response := serve(t, mux, http.MethodGet, page, nil)
+		// Tests run without the Vite build, so the shell answers 404 with its own message.
 		body := response.Body.String()
-		if response.Code != http.StatusOK {
-			t.Errorf("GET %s returned %d", test.path, response.Code)
+		if !(response.Code == http.StatusOK && strings.Contains(body, `id="root"`)) &&
+			!(response.Code == http.StatusNotFound && strings.Contains(body, "application non construite")) {
+			t.Fatalf("GET %s = %d %q, want the app shell", page, response.Code, body)
 		}
-		if strings.Contains(body, "Notification à 20 h") != test.wantReminder {
-			t.Errorf("GET %s reminder presence mismatch", test.path)
+	}
+	if response := serve(t, mux, http.MethodGet, "/", nil); response.Code != http.StatusSeeOther || response.Header().Get("Location") != "/day" {
+		t.Fatalf("GET / = %d %q, want 303 to /day", response.Code, response.Header().Get("Location"))
+	}
+	// Links from the /app/ preview keep working.
+	for from, to := range map[string]string{"/app/": "/day", "/app/calendar?month=2026-11": "/calendar?month=2026-11"} {
+		if response := serve(t, mux, http.MethodGet, from, nil); response.Code != http.StatusMovedPermanently || response.Header().Get("Location") != to {
+			t.Fatalf("GET %s = %d %q, want 301 to %s", from, response.Code, response.Header().Get("Location"), to)
 		}
-		// The reminder is global since v0.4.0: Paramètres must no longer tell the
-		// user to opt measurements in from the Mesures page.
-		if test.wantReminder && strings.Contains(body, "Choisis les mesures") {
-			t.Errorf("GET %s still carries the per-measurement reminder copy", test.path)
-		}
-		if !strings.Contains(body, `<span>Réglages</span>`) || !strings.Contains(body, test.wantCurrentLink) {
-			t.Errorf("GET %s navigation is incomplete", test.path)
-		}
-		if strings.Contains(body, "/static/push.js") != test.wantPushScript {
-			t.Errorf("GET %s push script presence mismatch", test.path)
-		}
+	}
+	if response := serve(t, mux, http.MethodGet, "/nope", nil); response.Code != http.StatusNotFound {
+		t.Fatalf("GET /nope = %d, want 404", response.Code)
 	}
 }
 
@@ -200,49 +167,46 @@ func serve(t *testing.T, mux *http.ServeMux, method, path string, form url.Value
 
 func TestMeasurementRoutes(t *testing.T) {
 	app, mux := testApp(t)
-	response := serve(t, mux, http.MethodPost, "/measurements", url.Values{
+	response := serve(t, mux, http.MethodPost, "/api/measurements", url.Values{
 		"name": {"Eau </script>"}, "unit": {"L"}, "step": {"0.25"}, "min": {"0"}, "max": {"6"}, "target_min": {"1,5"}, "target_max": {""},
 	})
-	if response.Code != http.StatusSeeOther {
+	if response.Code != http.StatusNoContent {
 		t.Fatalf("create measurement returned %d: %s", response.Code, response.Body)
 	}
 	water := measurementByKey(t, app.store, "eau-script")
 	if water.TargetMin == nil || *water.TargetMin != 1.5 || water.TargetMax != nil || water.Reminder {
 		t.Fatalf("unexpected created measurement: %+v", water)
 	}
-	if response := serve(t, mux, http.MethodPost, "/measurements", url.Values{"name": {"x"}, "step": {"1"}, "min": {"5"}, "max": {"1"}}); response.Code != http.StatusBadRequest {
+	if response := serve(t, mux, http.MethodPost, "/api/measurements", url.Values{"name": {"x"}, "step": {"1"}, "min": {"5"}, "max": {"1"}}); response.Code != http.StatusBadRequest {
 		t.Fatalf("invalid measurement returned %d", response.Code)
 	}
 
-	page := serve(t, mux, http.MethodGet, "/measurements", nil)
-	if page.Code != http.StatusOK || !strings.Contains(page.Body.String(), `aria-current="true" href="/settings"`) || !strings.Contains(page.Body.String(), "eau-script") {
-		t.Fatalf("measurements page: %d", page.Code)
+	page := serve(t, mux, http.MethodGet, "/api/measurements", nil)
+	if page.Code != http.StatusOK || !strings.Contains(page.Body.String(), "eau-script") {
+		t.Fatalf("measurements API: %d", page.Code)
 	}
 
 	sleep := measurementByKey(t, app.store, "sommeil")
 	id := strconv.FormatInt(water.ID, 10)
 	sleepID := strconv.FormatInt(sleep.ID, 10)
-	day := serve(t, mux, http.MethodPost, "/day", url.Values{
+	day := serve(t, mux, http.MethodPost, "/api/day", url.Values{
 		"date": {"2026-11-15"}, "measurement": {id, sleepID}, "m_" + id: {"2,25"}, "m_" + sleepID: {"7.5"},
 	})
-	if day.Code != http.StatusSeeOther {
+	if day.Code != http.StatusNoContent {
 		t.Fatalf("save day returned %d: %s", day.Code, day.Body)
 	}
-	bad := serve(t, mux, http.MethodPost, "/day", url.Values{"date": {"2026-11-15"}, "measurement": {id}, "m_" + id: {"2.3"}})
+	bad := serve(t, mux, http.MethodPost, "/api/day", url.Values{"date": {"2026-11-15"}, "measurement": {id}, "m_" + id: {"2.3"}})
 	if bad.Code != http.StatusBadRequest {
 		t.Fatalf("invalid value returned %d", bad.Code)
 	}
 
-	dayPage := serve(t, mux, http.MethodGet, "/day?date=2026-11-15", nil).Body.String()
-	if !strings.Contains(dayPage, `name="m_`+id+`"`) || !strings.Contains(dayPage, `value="2.25"`) {
-		t.Fatal("day page does not render the generic measurement")
+	dayJSON := serve(t, mux, http.MethodGet, "/api/day?date=2026-11-15", nil).Body.String()
+	if !strings.Contains(dayJSON, `"id":`+id+`,`) || !strings.Contains(dayJSON, `"value":"2.25"`) {
+		t.Fatalf("day API does not return the generic measurement: %s", dayJSON)
 	}
-	trends := serve(t, mux, http.MethodGet, "/trends", nil).Body.String()
-	if !strings.Contains(trends, `data-chart="eau-script"`) || !strings.Contains(trends, `Eau \u003c/script\u003e`) {
-		t.Fatal("trends page does not safely render the generic measurement")
-	}
-	if strings.Count(trends, "</script>") != strings.Count(trends, "<script") {
-		t.Fatal("user-defined name broke out of a script element")
+	trends := serve(t, mux, http.MethodGet, "/api/trends", nil).Body.String()
+	if !strings.Contains(trends, `"key":"eau-script"`) || !strings.Contains(trends, `"name":"Eau \u003c/script\u003e"`) {
+		t.Fatalf("trends API does not safely return the generic measurement: %s", trends)
 	}
 
 	csvBody := serve(t, mux, http.MethodGet, "/measurements.csv", nil).Body.String()
@@ -254,7 +218,7 @@ func TestMeasurementRoutes(t *testing.T) {
 		t.Fatalf("unexpected legacy CSV:\n%s", legacy)
 	}
 
-	if response := serve(t, mux, http.MethodPost, "/measurements/delete", url.Values{"id": {id}}); response.Code != http.StatusBadRequest {
+	if response := serve(t, mux, http.MethodPost, "/api/measurements/delete", url.Values{"id": {id}}); response.Code != http.StatusBadRequest {
 		t.Fatalf("deleting a measurement with values returned %d", response.Code)
 	}
 }
@@ -267,7 +231,7 @@ func TestTrendsDayRatingAndArchived(t *testing.T) {
 		{"name": {"Pas"}, "unit": {""}, "step": {"1"}, "min": {"0"}, "max": {"50000"}},
 		{"name": {"Cafés"}, "unit": {""}, "step": {"1"}, "min": {"0"}, "max": {"10"}},
 	} {
-		if response := serve(t, mux, http.MethodPost, "/measurements", form); response.Code != http.StatusSeeOther {
+		if response := serve(t, mux, http.MethodPost, "/api/measurements", form); response.Code != http.StatusNoContent {
 			t.Fatalf("create measurement returned %d: %s", response.Code, response.Body)
 		}
 	}
@@ -279,13 +243,13 @@ func TestTrendsDayRatingAndArchived(t *testing.T) {
 	noteID := strconv.FormatInt(note.ID, 10)
 	stepsID := strconv.FormatInt(steps.ID, 10)
 	cafesID := strconv.FormatInt(cafes.ID, 10)
-	if response := serve(t, mux, http.MethodPost, "/day", url.Values{
+	if response := serve(t, mux, http.MethodPost, "/api/day", url.Values{
 		"date":        {"2026-11-14"},
 		"measurement": {noteID, stepsID, cafesID},
 		"m_" + noteID:  {"8"},
 		"m_" + stepsID: {"9000"},
 		"m_" + cafesID: {"2"},
-	}); response.Code != http.StatusSeeOther {
+	}); response.Code != http.StatusNoContent {
 		t.Fatalf("save day returned %d: %s", response.Code, response.Body)
 	}
 	// Archive "Cafés" through the SaveMeasurement store (the form path keeps
@@ -295,44 +259,70 @@ func TestTrendsDayRatingAndArchived(t *testing.T) {
 		t.Fatalf("archive cafes: %v", err)
 	}
 
-	body := serve(t, mux, http.MethodGet, "/trends", nil).Body.String()
-	if !strings.Contains(body, `data-chart="note-journee"`) {
+	type trendsJSON struct {
+		Summaries []struct {
+			Key      string `json:"key"`
+			Archived bool   `json:"archived"`
+		} `json:"summaries"`
+		Range        int  `json:"range"`
+		ShowArchived bool `json:"showArchived"`
+		Data         struct {
+			Dates        []string `json:"dates"`
+			Measurements []struct {
+				Key string `json:"key"`
+			} `json:"measurements"`
+		} `json:"data"`
+	}
+	get := func(path string) (trendsJSON, string) {
+		t.Helper()
+		response := serve(t, mux, http.MethodGet, path, nil)
+		var out trendsJSON
+		if response.Code != http.StatusOK {
+			t.Fatalf("GET %s = %d", path, response.Code)
+		}
+		raw := response.Body.String()
+		if err := json.Unmarshal([]byte(raw), &out); err != nil {
+			t.Fatal(err)
+		}
+		return out, raw
+	}
+	keys := func(page trendsJSON) map[string]bool {
+		found := map[string]bool{}
+		for _, m := range page.Data.Measurements {
+			found[m.Key] = true
+		}
+		return found
+	}
+
+	page, raw := get("/api/trends")
+	if !keys(page)["note-journee"] {
 		t.Fatal("trends is missing the day rating chart")
 	}
-	if strings.Contains(body, `"rating"`) {
+	if strings.Contains(raw, `"rating"`) {
 		t.Fatal("trends data still has a dedicated rating series")
 	}
-	if strings.Contains(body, `data-chart="cafes"`) {
+	if keys(page)["cafes"] || page.ShowArchived {
 		t.Fatal("trends shows archived measurement without the toggle")
 	}
-	if !strings.Contains(body, `href="/trends?range=30&amp;archived=1"`) {
-		t.Fatal("trends is missing the archived toggle link")
+
+	withArchived, _ := get("/api/trends?archived=1")
+	if !keys(withArchived)["cafes"] || !withArchived.ShowArchived {
+		t.Fatal("trends ?archived=1 does not return the archived measurement")
+	}
+	archivedSummary := false
+	for _, summary := range withArchived.Summaries {
+		archivedSummary = archivedSummary || (summary.Key == "cafes" && summary.Archived)
+	}
+	if !archivedSummary {
+		t.Fatal("archived flag is missing from the summary")
 	}
 
-	withArchived := serve(t, mux, http.MethodGet, "/trends?archived=1", nil).Body.String()
-	if !strings.Contains(withArchived, `data-chart="cafes"`) {
-		t.Fatal("trends ?archived=1 does not render the archived measurement")
+	if seven, _ := get("/api/trends?range=7"); seven.Range != 7 || len(seven.Data.Dates) != 7 {
+		t.Fatalf("trends ?range=7 = range %d with %d dates", seven.Range, len(seven.Data.Dates))
 	}
-	if !strings.Contains(withArchived, `archivée`) {
-		t.Fatal("archived label is missing from the summary")
-	}
-	if !strings.Contains(withArchived, `aria-pressed="true"`) {
-		t.Fatal("archived toggle is not shown as pressed")
-	}
-
-	seven := serve(t, mux, http.MethodGet, "/trends?range=7", nil).Body.String()
-	if !strings.Contains(seven, `7 DERNIERS JOURS`) {
-		t.Fatal("trends ?range=7 did not switch the range")
-	}
-	if strings.Count(seven, `"2026-11-`) < 7 {
-		t.Fatal("trends ?range=7 has fewer than 7 dates")
-	}
-
-	bad := serve(t, mux, http.MethodGet, "/trends?range=12", nil).Body.String()
-	if !strings.Contains(bad, `30 DERNIERS JOURS`) {
+	if bad, _ := get("/api/trends?range=12"); bad.Range != 30 {
 		t.Fatal("an unknown range should fall back to 30 days")
 	}
-
 }
 
 func TestDueReminderSendsOncePerSubscription(t *testing.T) {
