@@ -5,6 +5,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"io/fs"
 	"net/http"
 	"strconv"
@@ -102,10 +103,15 @@ func (a *App) weekOf(date, today string) ([]apiWeekDay, error) {
 }
 
 type apiHabit struct {
-	ID        int64  `json:"id"`
-	Name      string `json:"name"`
-	Criterion string `json:"criterion"`
-	Done      bool   `json:"done"`
+	ID         int64  `json:"id"`
+	Name       string `json:"name"`
+	Criterion  string `json:"criterion"`
+	Done       bool   `json:"done"`
+	CategoryID *int64 `json:"categoryId"`
+	Suivi      bool   `json:"suivi"`
+	Period     string `json:"period"`
+	Target     int    `json:"target"`
+	PeriodDone int    `json:"periodDone"`
 }
 
 type apiScaleOption struct {
@@ -130,6 +136,7 @@ type apiMeasurement struct {
 	TargetLabel string           `json:"targetLabel"`
 	Default     string           `json:"default"`
 	Value       string           `json:"value"`
+	CategoryID  *int64           `json:"categoryId"`
 }
 
 type apiDayResponse struct {
@@ -144,6 +151,7 @@ type apiDayResponse struct {
 	Habits       []apiHabit       `json:"habits"`
 	Measurements []apiMeasurement `json:"measurements"`
 	Week         []apiWeekDay     `json:"week"`
+	Categories   []Category       `json:"categories"`
 }
 
 func (a *App) apiDay(w http.ResponseWriter, r *http.Request) {
@@ -161,19 +169,27 @@ func (a *App) apiDay(w http.ResponseWriter, r *http.Request) {
 		a.serverError(w, err)
 		return
 	}
+	categories, err := a.store.Categories()
+	if err != nil {
+		a.serverError(w, err)
+		return
+	}
 	out := apiDayResponse{
 		Date: page.Day.Date, Today: page.Today, Previous: page.Previous, Next: page.Next, CanGoNext: page.CanGoNext,
 		Eyebrow: page.DateEyebrow(), Label: page.DateLabel(), Saved: page.Day.Saved,
-		Habits: []apiHabit{}, Measurements: []apiMeasurement{}, Week: week,
+		Habits: []apiHabit{}, Measurements: []apiMeasurement{}, Week: week, Categories: categories,
 	}
 	for _, h := range page.VisibleHabits() {
-		out.Habits = append(out.Habits, apiHabit{ID: h.ID, Name: h.Name, Criterion: h.Criterion, Done: h.Done})
+		out.Habits = append(out.Habits, apiHabit{
+			ID: h.ID, Name: h.Name, Criterion: h.Criterion, Done: h.Done,
+			CategoryID: h.CategoryID, Suivi: h.Suivi, Period: h.Period, Target: h.Target, PeriodDone: h.PeriodDone,
+		})
 	}
 	for _, m := range page.Measurements {
 		item := apiMeasurement{
 			ID: m.ID, Name: m.Name, Unit: m.Unit, Hint: m.Hint, IsScale: m.IsScale, Scale: []apiScaleOption{},
 			Step: m.Step, Min: m.Min, Max: m.Max, TargetMin: m.TargetMin, TargetMax: m.TargetMax,
-			TargetLabel: m.TargetLabel, Value: m.Value,
+			TargetLabel: m.TargetLabel, Value: m.Value, CategoryID: m.CategoryID,
 		}
 		if m.HasDefault {
 			item.Default = m.DefaultValue
@@ -236,6 +252,12 @@ func (a *App) apiTrends(w http.ResponseWriter, r *http.Request) {
 	if page.Summaries == nil {
 		page.Summaries = []trendSummary{}
 	}
+	if page.Goals == nil {
+		page.Goals = []GoalStat{}
+	}
+	if page.Follows == nil {
+		page.Follows = []FollowStat{}
+	}
 	if data.Measurements == nil {
 		data.Measurements = []trendMeasurement{}
 	}
@@ -277,4 +299,78 @@ func (a *App) apiScales(w http.ResponseWriter, _ *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, page)
+}
+
+type categoriesPage struct {
+	Categories []Category `json:"categories"`
+	Colors     []string   `json:"colors"`
+}
+
+func (a *App) apiCategories(w http.ResponseWriter, _ *http.Request) {
+	categories, err := a.store.Categories()
+	if err != nil {
+		a.serverError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, categoriesPage{Categories: categories, Colors: categoryColors})
+}
+
+// apiSaveCategory answers the id, so a sheet can create a category and
+// select it at once.
+func (a *App) apiSaveCategory(w http.ResponseWriter, r *http.Request) {
+	if err := r.ParseForm(); err != nil {
+		writeJSONError(w, http.StatusBadRequest, "requête invalide")
+		return
+	}
+	id, err := optionalInt64(r.FormValue("id"))
+	if err != nil {
+		writeJSONError(w, http.StatusBadRequest, "identifiant invalide")
+		return
+	}
+	saved, err := a.store.SaveCategory(Category{ID: id, Name: r.FormValue("name"), Emoji: r.FormValue("emoji"), Color: r.FormValue("color")})
+	if err != nil {
+		writeJSONError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]int64{"id": saved})
+}
+
+func (a *App) deleteCategoryAction(r *http.Request) error {
+	id, err := strconv.ParseInt(r.FormValue("id"), 10, 64)
+	if err != nil || id <= 0 {
+		return errors.New("id manquant")
+	}
+	return a.store.DeleteCategory(id)
+}
+
+func (a *App) reorderCategoriesAction(r *http.Request) error {
+	ids, err := parseOrder(r)
+	if err != nil {
+		return err
+	}
+	return a.store.ReorderCategories(ids)
+}
+
+// parseCategoryID reads the optional category_id field; blank means none.
+func parseCategoryID(r *http.Request) (*int64, error) {
+	raw := strings.TrimSpace(r.FormValue("category_id"))
+	if raw == "" {
+		return nil, nil
+	}
+	id, err := strconv.ParseInt(raw, 10, 64)
+	if err != nil || id <= 0 {
+		return nil, errors.New("catégorie invalide")
+	}
+	return &id, nil
+}
+
+// frequencyLabel is the short French label of a goal's frequency.
+func frequencyLabel(period string, target int) string {
+	switch period {
+	case PeriodWeek:
+		return strconv.Itoa(target) + "×/semaine"
+	case PeriodMonth:
+		return strconv.Itoa(target) + "×/mois"
+	}
+	return "chaque jour"
 }

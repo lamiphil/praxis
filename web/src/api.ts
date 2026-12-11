@@ -2,17 +2,25 @@ export type WeekDay = {
   date: string; letter: string; number: string; label: string;
   saved: boolean; selected: boolean; today: boolean; future: boolean;
 };
-export type Habit = { id: number; name: string; criterion: string; done: boolean };
+export type Period = 'day' | 'week' | 'month';
+export type Habit = {
+  id: number; name: string; criterion: string; done: boolean;
+  categoryId: number | null; suivi: boolean; period: Period; target: number; periodDone: number;
+};
+export type Category = {
+  id: number; name: string; emoji: string; color: string; position: number;
+  habitCount: number; measurementCount: number;
+};
 export type ScaleOption = { value: string; label: string };
 export type Measurement = {
   id: number; name: string; unit: string; hint: string; isScale: boolean; scale: ScaleOption[];
   step: string; min: string; max: string; targetMin: string; targetMax: string; targetLabel: string;
-  default: string; value: string;
+  default: string; value: string; categoryId: number | null;
 };
 export type Day = {
   date: string; today: string; previous: string; next: string; canGoNext: boolean;
   eyebrow: string; label: string; saved: boolean;
-  habits: Habit[]; measurements: Measurement[]; week: WeekDay[];
+  habits: Habit[]; measurements: Measurement[]; week: WeekDay[]; categories: Category[];
 };
 
 // Every call goes through here: 401 means the session expired, so go log in.

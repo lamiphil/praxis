@@ -76,6 +76,9 @@ func (c calendarCell) Label() string {
 	if c.Today {
 		label = "Aujourd’hui, " + label
 	}
+	if c.Score >= 0 {
+		label += ", " + strconv.Itoa(c.Score) + " % des objectifs"
+	}
 	switch c.Status {
 	case "complete":
 		return label + ", complète"

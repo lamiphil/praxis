@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { TabBar } from './chrome';
 import { CalendarPage } from './pages/Calendar';
+import { CategoriesPage } from './pages/Categories';
 import { DayPage } from './pages/Day';
 import { HabitsPage } from './pages/Habits';
 import { MeasurementsPage } from './pages/Measurements';
@@ -19,6 +20,7 @@ const ROUTES: Record<string, Route> = {
   '/habits': { tab: 'settings', exact: false, Page: HabitsPage },
   '/measurements': { tab: 'settings', exact: false, Page: MeasurementsPage },
   '/scales': { tab: 'settings', exact: false, Page: ScalesPage },
+  '/categories': { tab: 'settings', exact: false, Page: CategoriesPage },
 };
 
 export function App() {

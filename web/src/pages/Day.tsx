@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { AnimatePresence, motion, useReducedMotion, type PanInfo } from 'motion/react';
 import { Drawer } from '@base-ui/react/drawer';
-import { type Day, type Draft, type Measurement, draftFrom, fetchDay, saveDraft } from '../api';
+import { type Category, type Day, type Draft, type Habit, type Measurement, draftFrom, fetchDay, saveDraft } from '../api';
+import { CatBadge, UNCATEGORIZED, groupByCategory, type Group } from '../categories';
 import { navigate, useLocation } from '../router';
 import { Sheet } from '../sheet';
 import { ValueEntry } from '../entry';
@@ -125,14 +126,29 @@ export function DayPage() {
   if (error && !day) return <main id="main" className="px-page"><p className="px-empty" role="alert">{error}</p></main>;
   if (!day || !draft) return <main className="px-page" aria-busy="true" />;
 
-  const habits = day.habits;
+  const goals = day.habits.filter((h) => !h.suivi);
+  const suivis = day.habits.filter((h) => h.suivi);
+  // The day's score only counts daily goals: a weekly or monthly goal is
+  // judged on its whole period, a suivi never.
+  const daily = goals.filter((h) => h.period === 'day');
   const measures = day.measurements.filter((m) => !m.isScale);
   const scales = day.measurements.filter((m) => m.isScale);
   const has = (m: Measurement) => (draft.values.get(m.id) ?? '') !== '';
-  const doneCount = habits.filter((h) => draft.done.has(h.id)).length;
+  const doneCount = daily.filter((h) => draft.done.has(h.id)).length;
   const filled = measures.filter(has).length;
   const felt = scales.filter(has).length;
   const slide = reduce ? 0 : 28;
+  const categoryOf = (id: number | null) => day.categories.find((c) => c.id === id) ?? null;
+  const toggle = (h: Habit) => update((d) => {
+    const done = new Set(d.done);
+    if (done.has(h.id)) done.delete(h.id); else done.add(h.id);
+    return { ...d, done };
+  });
+  const row = (h: Habit, badge?: Category | null) => (
+    <HabitRow key={h.id} h={h} checked={draft.done.has(h.id)} onToggle={() => toggle(h)} badge={badge} reduce={!!reduce} />
+  );
+  const goalGroups = groupByCategory(goals, day.categories);
+  const measureGroups = groupByCategory(measures, day.categories);
 
   return (
     <>
@@ -162,58 +178,38 @@ export function DayPage() {
             <section className="px-section" aria-labelledby="px-habits">
               <div className="px-section-head">
                 <h2 id="px-habits">Habitudes</h2>
-                {habits.length > 0 && <p className="px-count">{doneCount} sur {habits.length}</p>}
+                {daily.length > 0 && <p className="px-count">{doneCount} sur {daily.length}</p>}
               </div>
-              {habits.length > 0 && (
+              {daily.length > 0 && (
                 <div className="px-progress" aria-hidden="true">
                   <motion.span
                     className="px-progress-fill"
                     initial={false}
-                    animate={{ scaleX: doneCount / habits.length }}
+                    animate={{ scaleX: doneCount / daily.length }}
                     transition={{ type: 'spring', duration: 0.4, bounce: 0 }}
                   />
                 </div>
               )}
-              <div className="px-list">
-                {habits.length === 0 && <p className="px-empty">Aucune habitude active pour cette date.</p>}
-                {habits.map((h) => {
-                  const checked = draft.done.has(h.id);
-                  return (
-                    <label key={h.id} className="px-habit">
-                      <input
-                        type="checkbox"
-                        checked={checked}
-                        onChange={() => update((d) => {
-                          const done = new Set(d.done);
-                          if (done.has(h.id)) done.delete(h.id); else done.add(h.id);
-                          return { ...d, done };
-                        })}
-                      />
-                      <motion.span
-                        className="px-check"
-                        data-checked={checked || undefined}
-                        aria-hidden="true"
-                        animate={reduce ? undefined : { scale: checked ? [1, 1.12, 1] : 1 }}
-                        transition={{ duration: 0.28, ease: EASE_OUT }}
-                      >
-                        <svg viewBox="0 0 24 24">
-                          <motion.path
-                            d="m6 12.5 4 4 8-9"
-                            initial={false}
-                            animate={{ pathLength: checked ? 1 : 0, opacity: checked ? 1 : 0 }}
-                            transition={{ duration: reduce ? 0 : 0.22, ease: EASE_OUT }}
-                          />
-                        </svg>
-                      </motion.span>
-                      <span className="px-habit-text">
-                        <span className="px-habit-name">{h.name}</span>
-                        {h.criterion && <span className="px-habit-criterion">{h.criterion}</span>}
-                      </span>
-                    </label>
-                  );
-                })}
-              </div>
+              {goals.length === 0 && <div className="px-list"><p className="px-empty">Aucune habitude active pour cette date.</p></div>}
+              <Groups name="habits" groups={goalGroups} count={(items) => {
+                const d = items.filter((h) => h.period === 'day');
+                return d.length > 0 ? `${d.filter((h) => draft.done.has(h.id)).length}/${d.length}` : '';
+              }}>
+                {(items) => items.map((h) => row(h))}
+              </Groups>
             </section>
+
+            {suivis.length > 0 && (
+              <section className="px-section px-suivis" aria-labelledby="px-suivis">
+                <div className="px-section-head">
+                  <h2 id="px-suivis">Suivis</h2>
+                  <p className="px-count">Hors score</p>
+                </div>
+                <div className="px-list">
+                  {suivis.map((h) => row(h, categoryOf(h.categoryId)))}
+                </div>
+              </section>
+            )}
 
             {measures.length > 0 && (
               <section className="px-section" aria-labelledby="px-measures">
@@ -221,8 +217,8 @@ export function DayPage() {
                   <h2 id="px-measures">Mesures</h2>
                   <p className="px-count">{filled} sur {measures.length}</p>
                 </div>
-                <div className="px-list">
-                  {measures.map((m) => {
+                <Groups name="measures" groups={measureGroups} count={(items) => `${items.filter(has).length}/${items.length}`}>
+                  {(items) => items.map((m) => {
                     const value = draft.values.get(m.id) ?? '';
                     const setValue = (v: string) => update((d) => ({ ...d, values: new Map(d.values).set(m.id, v) }));
                     return (
@@ -242,7 +238,7 @@ export function DayPage() {
                       </div>
                     );
                   })}
-                </div>
+                </Groups>
               </section>
             )}
 
@@ -257,7 +253,7 @@ export function DayPage() {
                   return (
                     <div key={m.id} className="px-hero" data-set={value !== '' || undefined}>
                       <div className="px-hero-head">
-                        <h3>{m.name}</h3>
+                        <h3>{categoryOf(m.categoryId) && <CatBadge c={categoryOf(m.categoryId)!} small />}{m.name}</h3>
                         {m.hint && <p>{m.hint}</p>}
                       </div>
                       <Segments
@@ -287,6 +283,74 @@ export function DayPage() {
         )}
       </Sheet>
     </>
+  );
+}
+
+// Category sub-groups inside a section. With no category in use, it is the
+// plain list, exactly as before categories existed.
+function Groups<T>({ name, groups, count, children }: {
+  name: string; groups: Group<T>[]; count: (items: T[]) => string; children: (items: T[]) => ReactNode;
+}) {
+  if (groups.length === 0) return null;
+  if (groups.length === 1 && groups[0].category === null) return <div className="px-list">{children(groups[0].items)}</div>;
+  return (
+    <div className="px-groups">
+      {groups.map(({ category, items }) => {
+        const id = `px-${name}-${category?.id ?? 'none'}`;
+        const tally = count(items);
+        return (
+          <div key={category?.id ?? 'none'} className="px-group" data-color={category?.color} role="group" aria-labelledby={id}>
+            <div className="px-group-head">
+              {category && <CatBadge c={category} small />}
+              <h3 id={id}>{category?.name ?? UNCATEGORIZED}</h3>
+              {tally && <span className="px-group-count">{tally}</span>}
+            </div>
+            <div className="px-list">{children(items)}</div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+const PERIOD_SHORT: Record<string, string> = { week: 'sem.', month: 'mois' };
+
+function HabitRow({ h, checked, onToggle, badge, reduce }: {
+  h: Habit; checked: boolean; onToggle: () => void; badge?: Category | null; reduce: boolean;
+}) {
+  const periodic = !h.suivi && h.period !== 'day';
+  const progress = h.periodDone + (checked ? 1 : 0);
+  const reached = progress >= h.target;
+  return (
+    <label className={`px-habit${h.suivi ? ' is-suivi' : ''}`}>
+      <input type="checkbox" checked={checked} onChange={onToggle} />
+      <motion.span
+        className="px-check"
+        data-checked={checked || undefined}
+        aria-hidden="true"
+        animate={reduce ? undefined : { scale: checked ? [1, 1.12, 1] : 1 }}
+        transition={{ duration: 0.28, ease: EASE_OUT }}
+      >
+        <svg viewBox="0 0 24 24">
+          <motion.path
+            d="m6 12.5 4 4 8-9"
+            initial={false}
+            animate={{ pathLength: checked ? 1 : 0, opacity: checked ? 1 : 0 }}
+            transition={{ duration: reduce ? 0 : 0.22, ease: EASE_OUT }}
+          />
+        </svg>
+      </motion.span>
+      <span className="px-habit-text">
+        <span className="px-habit-name">{badge && <CatBadge c={badge} small />}{h.name}</span>
+        {h.criterion && <span className="px-habit-criterion">{h.criterion}</span>}
+      </span>
+      {periodic && (
+        <span className="px-period" data-reached={reached || undefined}>
+          <span className="visually-hidden">{h.period === 'week' ? 'Cette semaine' : 'Ce mois'} : </span>
+          {progress}/{h.target}{reached ? ' ✓' : ` ${PERIOD_SHORT[h.period]}`}
+        </span>
+      )}
+    </label>
   );
 }
 

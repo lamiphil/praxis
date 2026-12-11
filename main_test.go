@@ -214,7 +214,7 @@ func TestMeasurementRoutes(t *testing.T) {
 		t.Fatalf("unexpected measurements CSV:\n%s", csvBody)
 	}
 	legacy := serve(t, mux, http.MethodGet, "/export.csv", nil).Body.String()
-	if !strings.HasPrefix(legacy, "date,habitude,faite,sommeil_heures,cafes\n") || !strings.Contains(legacy, ",7.5,\n") {
+	if !strings.HasPrefix(legacy, "date,habitude,faite,sommeil_heures,cafes,categorie,type,frequence\n") || !strings.Contains(legacy, ",7.5,,,objectif,chaque jour\n") {
 		t.Fatalf("unexpected legacy CSV:\n%s", legacy)
 	}
 

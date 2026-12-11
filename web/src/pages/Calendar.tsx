@@ -5,7 +5,10 @@ import { useArrowKeys, useFinePointer, useQuery, useResource, useTitle } from '.
 import { navigate, useLocation } from '../router';
 import { EASE_OUT } from '../ui';
 
-type Cell = { label?: string; day: number; date: string; status: string; future: boolean; today: boolean };
+type Cell = { label?: string; day: number; date: string; status: string; future: boolean; today: boolean; score: number };
+
+// Five tint steps for the share of daily goals done; none when unsaved.
+const scoreStep = (score: number) => (score < 0 ? undefined : String(Math.min(4, Math.floor(score / 25))));
 type Month = { month: string; monthLabel: string; previous: string; next: string; canGoNext: boolean; cells: Cell[] };
 
 const WEEKDAYS = ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim'];
@@ -76,6 +79,7 @@ export function CalendarPage() {
               <Link
                 key={cell.date}
                 className={`calendar-day ${cell.status}${cell.today ? ' today' : ''}`}
+                data-score={scoreStep(cell.score)}
                 href={`/day?date=${cell.date}`}
                 aria-label={cell.label}
                 aria-current={cell.today ? 'date' : undefined}
@@ -87,7 +91,7 @@ export function CalendarPage() {
         </motion.div>
       </AnimatePresence>
       <div className="legend" aria-hidden="true">
-        <span><i className="swatch complete" /> Complète</span>
+        <span className="legend-scale"><i className="swatch" data-score="1" /><i className="swatch" data-score="2" /><i className="swatch" data-score="4" /> Objectifs du jour</span>
         <span><i className="swatch partial" /> Échelles incomplètes</span>
         <span><i className="swatch" /> Non enregistrée</span>
       </div>

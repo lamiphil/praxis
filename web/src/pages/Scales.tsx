@@ -3,6 +3,7 @@ import { PageState } from '../chrome';
 import { useResource, useTitle } from '../hooks';
 import { Field, ManagedList, More, Sheet, SheetForm } from '../sheet';
 import { MeasureActions, type MeasurementView } from './Measurements';
+import { CategoryPicker } from '../categories';
 
 const PRESETS = [
   { label: 'Fibonacci', values: '1, 2, 3, 5, 8, 13' },
@@ -35,6 +36,7 @@ function ScaleForm({ m, isNew, onSaved }: { m: MeasurementView; isNew: boolean; 
       <input type="hidden" name="scale_values" value={values} />
       <div className="sf-grid">
         <Field label="Nom" wide><input name="name" defaultValue={m.name} required maxLength={80} placeholder="ex. Productivité" /></Field>
+        <CategoryPicker initial={m.categoryId} />
       </div>
       <fieldset className="sf-field wide sf-values">
         <legend>Valeurs</legend>

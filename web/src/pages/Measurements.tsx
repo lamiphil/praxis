@@ -2,12 +2,13 @@ import { useState } from 'react';
 import { PageState } from '../chrome';
 import { useResource, useTitle } from '../hooks';
 import { Actions, DangerDelete, Field, ManagedList, More, Sheet, SheetForm } from '../sheet';
+import { CategoryPicker } from '../categories';
 
 export type MeasurementView = {
   id: number; key: string; name: string; unit: string; hint: string; scaleList: string;
   step: string; min: string; max: string; targetMin: string; targetMax: string; defaultValue: string;
   archived: boolean; valueCount: number; steps: { value: string; label: string; selected: boolean }[] | null;
-  hasCustomMin: boolean; hasCustomMax: boolean; derivedByName: string;
+  hasCustomMin: boolean; hasCustomMax: boolean; derivedByName: string; categoryId: number | null;
 };
 
 // "7–9 h", "≤ 3", "≥ 2 km" or just the unit.
@@ -68,6 +69,7 @@ function MeasurementForm({ m, isNew, onSaved }: { m: MeasurementView; isNew: boo
             <input name="target_max" defaultValue={m.targetMax} inputMode="decimal" placeholder="max" aria-label="Objectif maximum" />
           </span>
         </Field>
+        <CategoryPicker initial={m.categoryId} />
       </div>
       <More open={m.hasCustomMin || m.hasCustomMax || undefined}>
         <Field label="Précision"><select name="step" defaultValue={step}>

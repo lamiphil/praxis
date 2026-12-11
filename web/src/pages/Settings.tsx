@@ -17,6 +17,7 @@ export function SettingsPage() {
         <Link className="set-row" href="/habits"><span className="set-row-name">Habitudes</span><span className="set-row-meta">À cocher</span><Chevron /></Link>
         <Link className="set-row" href="/measurements"><span className="set-row-name">Mesures</span><span className="set-row-meta">Avec − et +</span><Chevron /></Link>
         <Link className="set-row" href="/scales"><span className="set-row-name">Échelles</span><span className="set-row-meta">Une note</span><Chevron /></Link>
+        <Link className="set-row" href="/categories"><span className="set-row-name">Catégories</span><span className="set-row-meta">Pour regrouper</span><Chevron /></Link>
       </nav>
 
       <h2 className="set-group">Rappel</h2>

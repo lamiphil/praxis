@@ -25,9 +25,9 @@ func TestCalendarCellLabel(t *testing.T) {
 		cell calendarCell
 		want string
 	}{
-		{calendarCell{Date: "2026-11-27", Status: "complete", Today: true}, "Aujourd’hui, vendredi 27 novembre, complète"},
-		{calendarCell{Date: "2026-11-02", Status: "partial"}, "lundi 2 novembre, échelles incomplètes"},
-		{calendarCell{Date: "2026-11-03", Status: "missing"}, "mardi 3 novembre, non enregistrée"},
+		{calendarCell{Date: "2026-11-27", Status: "complete", Today: true, Score: 80}, "Aujourd’hui, vendredi 27 novembre, 80 % des objectifs, complète"},
+		{calendarCell{Date: "2026-11-02", Status: "partial", Score: 0}, "lundi 2 novembre, 0 % des objectifs, échelles incomplètes"},
+		{calendarCell{Date: "2026-11-03", Status: "missing", Score: -1}, "mardi 3 novembre, non enregistrée"},
 	} {
 		if got := test.cell.Label(); got != test.want {
 			t.Errorf("Label() = %q, want %q", got, test.want)

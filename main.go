@@ -85,6 +85,7 @@ type measurementView struct {
 	// The settings pages show it when the archived item cannot be purged yet,
 	// so Philippe knows what to unlink first. Empty when nothing links here.
 	DerivedByName string `json:"derivedByName"`
+	CategoryID    *int64 `json:"categoryId"`
 }
 
 // scaleOption is one tap target on the Journée scale measurement input.
@@ -117,6 +118,9 @@ type calendarCell struct {
 	Status    string `json:"status"`
 	Future    bool   `json:"future"`
 	Today     bool   `json:"today"`
+	// Score is the share of daily goals done (0–100), -1 when the day is not
+	// saved or had no daily goal.
+	Score int `json:"score"`
 }
 
 type calendarPage struct {
@@ -187,6 +191,8 @@ type trendRange struct {
 }
 
 type trendsPage struct {
+	Goals        []GoalStat     `json:"goals"`
+	Follows      []FollowStat   `json:"follows"`
 	Summaries    []trendSummary `json:"summaries"`
 	Range        int            `json:"range"`
 	ShowArchived bool           `json:"showArchived"`
@@ -317,7 +323,7 @@ func (a *App) routes() (*http.ServeMux, error) {
 	mux.HandleFunc("POST /login", a.login)
 	mux.HandleFunc("POST /logout", a.auth(a.logout))
 	mux.HandleFunc("GET /{$}", a.auth(a.home))
-	for _, page := range []string{"/day", "/calendar", "/trends", "/settings", "/habits", "/measurements", "/scales"} {
+	for _, page := range []string{"/day", "/calendar", "/trends", "/settings", "/habits", "/measurements", "/scales", "/categories"} {
 		mux.HandleFunc("GET "+page, a.auth(a.spaShell))
 	}
 	mux.HandleFunc("GET /app/", appRedirect)
@@ -332,6 +338,10 @@ func (a *App) routes() (*http.ServeMux, error) {
 	mux.HandleFunc("POST /api/habits/archive", a.apiAuth(apiForm(a.archiveHabitAction)))
 	mux.HandleFunc("POST /api/habits/reactivate", a.apiAuth(apiForm(a.reactivateHabitAction)))
 	mux.HandleFunc("POST /api/habits/delete", a.apiAuth(apiForm(a.deleteHabitAction)))
+	mux.HandleFunc("GET /api/categories", a.apiAuth(a.apiCategories))
+	mux.HandleFunc("POST /api/categories", a.apiAuth(a.apiSaveCategory))
+	mux.HandleFunc("POST /api/categories/delete", a.apiAuth(apiForm(a.deleteCategoryAction)))
+	mux.HandleFunc("POST /api/categories/reorder", a.apiAuth(apiForm(a.reorderCategoriesAction)))
 	mux.HandleFunc("GET /api/measurements", a.apiAuth(a.apiMeasurements))
 	mux.HandleFunc("POST /api/measurements", a.apiAuth(apiForm(a.saveMeasurementAction)))
 	mux.HandleFunc("POST /api/measurements/delete", a.apiAuth(apiForm(a.deleteMeasurementAction)))
@@ -497,15 +507,18 @@ func (a *App) buildCalendar(month string) (calendarPage, int, error) {
 	cells := make([]calendarCell, offset, offset+last.Day()+7)
 	for day := 1; day <= last.Day(); day++ {
 		date := time.Date(first.Year(), first.Month(), day, 0, 0, 0, 0, a.location).Format("2006-01-02")
-		status := "missing"
+		status, score := "missing", -1
 		if saved := statuses[date]; saved.Saved {
 			status = "partial"
 			if saved.Complete {
 				status = "complete"
 			}
+			if saved.Goals > 0 {
+				score = (100*saved.GoalsDone + saved.Goals/2) / saved.Goals
+			}
 		}
 		cells = append(cells, calendarCell{
-			Day: day, Date: date, Status: status, Future: date > today, Today: date == today,
+			Day: day, Date: date, Status: status, Future: date > today, Today: date == today, Score: score,
 		})
 	}
 	for len(cells)%7 != 0 {
@@ -606,6 +619,9 @@ func (a *App) buildTrends(rangeParam string, showArchived bool) (trendsPage, tre
 	}
 
 	page := trendsPage{Range: rangeDays, ShowArchived: showArchived}
+	if page.Goals, page.Follows, err = a.store.GoalReport(fromISO, todayISO); err != nil {
+		return trendsPage{}, trendData{}, err
+	}
 	for i, m := range measurements {
 		summary := trendSummary{
 			Key: m.Key, Name: m.Name, Average: "—", TargetLabel: targetLabel(m),
@@ -707,6 +723,18 @@ func (a *App) saveHabitAction(r *http.Request) error {
 		ActiveFrom:  r.FormValue("active_from"),
 		ActiveUntil: r.FormValue("active_until"),
 		DerivedOp:   strings.TrimSpace(r.FormValue("derived_op")),
+		Suivi:       r.FormValue("suivi") == "1",
+		Period:      strings.TrimSpace(r.FormValue("period")),
+	}
+	if raw := strings.TrimSpace(r.FormValue("target")); raw != "" {
+		target, err := strconv.Atoi(raw)
+		if err != nil {
+			return errors.New("nombre de fois invalide")
+		}
+		habit.Target = target
+	}
+	if habit.CategoryID, err = parseCategoryID(r); err != nil {
+		return err
 	}
 	if raw := strings.TrimSpace(r.FormValue("derived_measurement_id")); raw != "" {
 		mid, err := strconv.ParseInt(raw, 10, 64)
@@ -830,6 +858,9 @@ func (a *App) saveMeasurementAction(r *http.Request) error {
 		Kind:     KindNumeric,
 		Archived: r.FormValue("archived") == "on",
 	}
+	if m.CategoryID, err = parseCategoryID(r); err != nil {
+		return err
+	}
 	step, err := parseDecimal(r.FormValue("step"))
 	if err != nil || step == nil {
 		return errors.New("précision invalide")
@@ -886,6 +917,9 @@ func (a *App) saveScaleAction(r *http.Request) error {
 		Hint:     r.FormValue("hint"),
 		Kind:     KindScale,
 		Archived: r.FormValue("archived") == "on",
+	}
+	if m.CategoryID, err = parseCategoryID(r); err != nil {
+		return err
 	}
 	values, err := parseScaleList(r.FormValue("scale_values"))
 	if err != nil {
@@ -1008,11 +1042,20 @@ func (a *App) exportCSV(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/csv; charset=utf-8")
 	w.Header().Set("Content-Disposition", "attachment; filename=praxis.csv")
 	writer := csv.NewWriter(w)
-	_ = writer.Write([]string{"date", "habitude", "faite", "sommeil_heures", "cafes"})
+	// New columns go last so older readers of the first five keep working.
+	_ = writer.Write([]string{"date", "habitude", "faite", "sommeil_heures", "cafes", "categorie", "type", "frequence"})
 	for _, row := range rows {
 		done := ""
 		if row.Done != nil {
 			done = strconv.FormatBool(*row.Done)
+		}
+		kind, frequency := "", ""
+		if row.Counts != nil {
+			kind = "suivi"
+			if *row.Counts {
+				kind = "objectif"
+				frequency = frequencyLabel(row.Period, row.Target)
+			}
 		}
 		_ = writer.Write([]string{
 			row.Date,
@@ -1020,6 +1063,9 @@ func (a *App) exportCSV(w http.ResponseWriter, r *http.Request) {
 			done,
 			formatOptionalNumber(row.SleepHours),
 			formatOptionalNumber(row.Coffees),
+			row.Category,
+			kind,
+			frequency,
 		})
 	}
 	writer.Flush()
@@ -1272,7 +1318,7 @@ func newMeasurementView(m Measurement, value *float64) measurementView {
 		DefaultValue: formatOptionalNumber(m.DefaultValue), HasDefault: m.DefaultValue != nil,
 		TargetLabel: targetLabel(m), Value: formatOptionalNumber(value), State: m.TargetState(value),
 		Integer: m.Integer(), Archived: m.Archived, ValueCount: m.ValueCount,
-		HasCustomMin: hasCustomMin, HasCustomMax: hasCustomMax,
+		HasCustomMin: hasCustomMin, HasCustomMax: hasCustomMax, CategoryID: m.CategoryID,
 	}
 	for _, step := range allowedSteps {
 		view.Steps = append(view.Steps, stepOption{Value: formatNumber(step), Label: stepLabels[step], Selected: step == m.Step})

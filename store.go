@@ -39,6 +39,45 @@ type Habit struct {
 	// permanent delete would erase. It is zero for the fallback /api/habits
 	// usage where the day page only needs identity + Done.
 	ValueCount int `json:"valueCount"`
+	// CategoryID is the optional visual group (v0.10.0).
+	CategoryID *int64 `json:"categoryId"`
+	// Suivi marks a habit that is only tracked: it never enters scores or
+	// streaks. Stored inverted as habits.counts so the zero value is a goal.
+	Suivi bool `json:"suivi"`
+	// Period (day, week, month) and Target (times per period) judge a goal.
+	Period string `json:"period"`
+	Target int    `json:"target"`
+	// PeriodDone is set by Day: ticks in the same week or month, that day
+	// excluded.
+	PeriodDone int `json:"periodDone"`
+}
+
+const habitColumns = `h.id, h.name, h.criterion, h.position, h.active_from, COALESCE(h.active_until, ''),
+       h.derived_measurement_id, h.derived_op, h.derived_threshold,
+       h.category_id, h.counts, h.period, h.target`
+
+func scanHabit(row rowScanner, extra ...any) (Habit, error) {
+	var habit Habit
+	var derivedID, categoryID sql.NullInt64
+	var derivedOp sql.NullString
+	var derivedThreshold sql.NullFloat64
+	var counts bool
+	dest := append([]any{&habit.ID, &habit.Name, &habit.Criterion, &habit.Position, &habit.ActiveFrom, &habit.ActiveUntil,
+		&derivedID, &derivedOp, &derivedThreshold, &categoryID, &counts, &habit.Period, &habit.Target}, extra...)
+	if err := row.Scan(dest...); err != nil {
+		return habit, err
+	}
+	habit.Suivi = !counts
+	habit.DerivedMeasurementID = scanNullableID(derivedID)
+	habit.CategoryID = scanNullableID(categoryID)
+	if derivedOp.Valid {
+		habit.DerivedOp = derivedOp.String
+	}
+	if derivedThreshold.Valid {
+		v := derivedThreshold.Float64
+		habit.DerivedThreshold = &v
+	}
+	return habit, nil
 }
 
 // IsDerived reports whether the habit is linked to a measurement.
@@ -88,14 +127,22 @@ type Day struct {
 }
 
 // DayStatus: Complete means every scale that existed on that day has a value.
+// Goals and GoalsDone count the daily goals active that day (suivis and
+// weekly or monthly goals excluded).
 type DayStatus struct {
-	Saved    bool
-	Complete bool
+	Saved     bool
+	Complete  bool
+	Goals     int
+	GoalsDone int
 }
 
 type ExportRow struct {
 	Date       string
 	Habit      string
+	Category   string
+	Counts     *bool
+	Period     string
+	Target     int
 	Done       *bool
 	SleepHours *float64
 	Coffees    *float64
@@ -188,7 +235,7 @@ CREATE TABLE IF NOT EXISTS push_deliveries (
     sent_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (day_date, subscription_id)
 );`
-	if _, err := s.db.Exec(schema); err != nil {
+	if _, err := s.db.Exec(schema + categorySchema); err != nil {
 		return fmt.Errorf("migrate database: %w", err)
 	}
 	for _, migration := range []struct {
@@ -201,6 +248,13 @@ CREATE TABLE IF NOT EXISTS push_deliveries (
 		{"habits", "derived_measurement_id", "ALTER TABLE habits ADD COLUMN derived_measurement_id INTEGER REFERENCES measurements(id)"},
 		{"habits", "derived_op", "ALTER TABLE habits ADD COLUMN derived_op TEXT"},
 		{"habits", "derived_threshold", "ALTER TABLE habits ADD COLUMN derived_threshold REAL"},
+		// v0.10.0: categories, suivis (counts = 0) and weekly or monthly
+		// goals. The defaults keep every existing habit a daily goal, and
+		// older images ignore the columns.
+		{"habits", "category_id", "ALTER TABLE habits ADD COLUMN category_id INTEGER REFERENCES categories(id)"},
+		{"habits", "counts", "ALTER TABLE habits ADD COLUMN counts INTEGER NOT NULL DEFAULT 1 CHECK (counts IN (0, 1))"},
+		{"habits", "period", "ALTER TABLE habits ADD COLUMN period TEXT NOT NULL DEFAULT 'day' CHECK (period IN ('day', 'week', 'month'))"},
+		{"habits", "target", "ALTER TABLE habits ADD COLUMN target INTEGER NOT NULL DEFAULT 1 CHECK (target BETWEEN 1 AND 31)"},
 	} {
 		var exists int
 		if err := s.db.QueryRow("SELECT COUNT(*) FROM pragma_table_info(?) WHERE name = ?", migration.table, migration.name).Scan(&exists); err != nil {
@@ -279,9 +333,7 @@ func (s *Store) Day(date string) (Day, error) {
 	}
 
 	rows, err := s.db.Query(`
-SELECT h.id, h.name, h.criterion, h.position, h.active_from,
-       COALESCE(h.active_until, ''), COALESCE(v.done, 0),
-       h.derived_measurement_id, h.derived_op, h.derived_threshold
+SELECT `+habitColumns+`, COALESCE(v.done, 0)
 FROM habits h
 LEFT JOIN habit_values v ON v.habit_id = h.id AND v.day_date = ?
 WHERE h.active_from <= ? AND (h.active_until IS NULL OR h.active_until >= ?)
@@ -289,30 +341,29 @@ ORDER BY h.position, h.id`, date, date, date)
 	if err != nil {
 		return day, err
 	}
-	defer rows.Close()
 	for rows.Next() {
-		var habit Habit
-		var derivedID sql.NullInt64
-		var derivedOp sql.NullString
-		var derivedThreshold sql.NullFloat64
-		if err := rows.Scan(&habit.ID, &habit.Name, &habit.Criterion, &habit.Position, &habit.ActiveFrom, &habit.ActiveUntil, &habit.Done,
-			&derivedID, &derivedOp, &derivedThreshold); err != nil {
+		var done bool
+		habit, err := scanHabit(rows, &done)
+		if err != nil {
+			rows.Close()
 			return day, err
 		}
-		if derivedID.Valid {
-			id := derivedID.Int64
-			habit.DerivedMeasurementID = &id
-		}
-		if derivedOp.Valid {
-			habit.DerivedOp = derivedOp.String
-		}
-		if derivedThreshold.Valid {
-			v := derivedThreshold.Float64
-			habit.DerivedThreshold = &v
-		}
+		habit.Done = done
 		day.Habits = append(day.Habits, habit)
 	}
-	return day, rows.Err()
+	if err := rows.Close(); err != nil {
+		return day, err
+	}
+	for i, habit := range day.Habits {
+		if habit.Suivi || habit.Period == PeriodDay {
+			continue
+		}
+		first, last := periodBounds(date, habit.Period)
+		if day.Habits[i].PeriodDone, err = periodDone(s.db, habit.ID, first, last, date); err != nil {
+			return day, err
+		}
+	}
+	return day, nil
 }
 
 func (s *Store) SaveDay(date, today string, values map[int64]*float64, doneIDs map[int64]bool) error {
@@ -430,9 +481,7 @@ WHERE measurement_id = ? AND day_date = ?`, *link.DerivedMeasurementID, date).Sc
 
 func (s *Store) Habits() ([]Habit, error) {
 	rows, err := s.db.Query(`
-SELECT h.id, h.name, h.criterion, h.position, h.active_from, COALESCE(h.active_until, ''),
-       h.derived_measurement_id, h.derived_op, h.derived_threshold,
-       (SELECT COUNT(*) FROM habit_values v WHERE v.habit_id = h.id)
+SELECT ` + habitColumns + `, (SELECT COUNT(*) FROM habit_values v WHERE v.habit_id = h.id)
 FROM habits h ORDER BY h.position, h.id`)
 	if err != nil {
 		return nil, err
@@ -440,28 +489,37 @@ FROM habits h ORDER BY h.position, h.id`)
 	defer rows.Close()
 	var habits []Habit
 	for rows.Next() {
-		var habit Habit
-		var derivedID sql.NullInt64
-		var derivedOp sql.NullString
-		var derivedThreshold sql.NullFloat64
-		if err := rows.Scan(&habit.ID, &habit.Name, &habit.Criterion, &habit.Position, &habit.ActiveFrom, &habit.ActiveUntil,
-			&derivedID, &derivedOp, &derivedThreshold, &habit.ValueCount); err != nil {
+		var count int
+		habit, err := scanHabit(rows, &count)
+		if err != nil {
 			return nil, err
 		}
-		if derivedID.Valid {
-			id := derivedID.Int64
-			habit.DerivedMeasurementID = &id
-		}
-		if derivedOp.Valid {
-			habit.DerivedOp = derivedOp.String
-		}
-		if derivedThreshold.Valid {
-			v := derivedThreshold.Float64
-			habit.DerivedThreshold = &v
-		}
+		habit.ValueCount = count
 		habits = append(habits, habit)
 	}
 	return habits, rows.Err()
+}
+
+// normalizeFrequency keeps a suivi on one tick a day and bounds a goal's
+// target to what its period can hold.
+func normalizeFrequency(habit *Habit) error {
+	if habit.Period == "" {
+		habit.Period = PeriodDay
+	}
+	if !validPeriod(habit.Period) {
+		return errors.New("fréquence invalide")
+	}
+	if habit.Suivi || habit.Period == PeriodDay {
+		if habit.Suivi {
+			habit.Period = PeriodDay
+		}
+		habit.Target = 1
+		return nil
+	}
+	if habit.Target < 1 || habit.Target > maxTarget(habit.Period) {
+		return errors.New("nombre de fois invalide pour cette fréquence")
+	}
+	return nil
 }
 
 func (s *Store) SaveHabit(habit Habit) error {
@@ -480,6 +538,12 @@ func (s *Store) SaveHabit(habit Habit) error {
 		}
 	}
 	if err := validateHabitDerivation(s.db, &habit); err != nil {
+		return err
+	}
+	if err := normalizeFrequency(&habit); err != nil {
+		return err
+	}
+	if err := validateCategoryRef(s.db, habit.CategoryID); err != nil {
 		return err
 	}
 	// Keep current position when editing and position is 0 (not provided).
@@ -513,9 +577,9 @@ func (s *Store) SaveHabit(habit Habit) error {
 	if habit.ID == 0 {
 		_, err := s.db.Exec(`
 INSERT INTO habits (name, criterion, position, active_from, active_until,
-  derived_measurement_id, derived_op, derived_threshold)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, habit.Name, habit.Criterion, habit.Position, habit.ActiveFrom, activeUntil,
-			derivedID, derivedOp, derivedThreshold)
+  derived_measurement_id, derived_op, derived_threshold, category_id, counts, period, target)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, habit.Name, habit.Criterion, habit.Position, habit.ActiveFrom, activeUntil,
+			derivedID, derivedOp, derivedThreshold, nullableID(habit.CategoryID), !habit.Suivi, habit.Period, habit.Target)
 		return err
 	}
 	tx, err := s.db.Begin()
@@ -536,9 +600,10 @@ WHERE habit_id = ? AND (day_date < ? OR (? IS NOT NULL AND day_date > ?))`,
 	}
 	result, err := tx.Exec(`
 UPDATE habits SET name = ?, criterion = ?, position = ?, active_from = ?, active_until = ?,
-  derived_measurement_id = ?, derived_op = ?, derived_threshold = ?
+  derived_measurement_id = ?, derived_op = ?, derived_threshold = ?,
+  category_id = ?, counts = ?, period = ?, target = ?
 WHERE id = ?`, habit.Name, habit.Criterion, habit.Position, habit.ActiveFrom, activeUntil,
-		derivedID, derivedOp, derivedThreshold, habit.ID)
+		derivedID, derivedOp, derivedThreshold, nullableID(habit.CategoryID), !habit.Suivi, habit.Period, habit.Target, habit.ID)
 	if err != nil {
 		return err
 	}
@@ -773,7 +838,11 @@ func (s *Store) DayStatuses(from, until string) (map[string]DayStatus, error) {
 SELECT d.date, NOT EXISTS (
   SELECT 1 FROM measurements m
   WHERE m.kind = 'scale' AND m.archived_at IS NULL AND DATE(m.created_at) <= d.date
-    AND NOT EXISTS (SELECT 1 FROM measurement_values v WHERE v.measurement_id = m.id AND v.day_date = d.date))
+    AND NOT EXISTS (SELECT 1 FROM measurement_values v WHERE v.measurement_id = m.id AND v.day_date = d.date)),
+  (SELECT COUNT(*) FROM habits h WHERE h.counts = 1 AND h.period = 'day'
+     AND h.active_from <= d.date AND (h.active_until IS NULL OR h.active_until >= d.date)),
+  (SELECT COUNT(*) FROM habit_values v JOIN habits h ON h.id = v.habit_id
+     WHERE v.day_date = d.date AND v.done = 1 AND h.counts = 1 AND h.period = 'day')
 FROM days d WHERE d.date >= ? AND d.date <= ? ORDER BY d.date`, from, until)
 	if err != nil {
 		return nil, err
@@ -782,11 +851,11 @@ FROM days d WHERE d.date >= ? AND d.date <= ? ORDER BY d.date`, from, until)
 	statuses := make(map[string]DayStatus)
 	for rows.Next() {
 		var date string
-		var complete bool
-		if err := rows.Scan(&date, &complete); err != nil {
+		status := DayStatus{Saved: true}
+		if err := rows.Scan(&date, &status.Complete, &status.Goals, &status.GoalsDone); err != nil {
 			return nil, err
 		}
-		statuses[date] = DayStatus{Saved: true, Complete: complete}
+		statuses[date] = status
 	}
 	return statuses, rows.Err()
 }
@@ -795,7 +864,7 @@ FROM days d WHERE d.date >= ? AND d.date <= ? ORDER BY d.date`, from, until)
 // from the generic "sommeil" and "cafes" measurements.
 func (s *Store) ExportRows() ([]ExportRow, error) {
 	rows, err := s.db.Query(`
-SELECT d.date, COALESCE(h.name, ''), v.done,
+SELECT d.date, COALESCE(h.name, ''), COALESCE(c.name, ''), h.counts, COALESCE(h.period, ''), COALESCE(h.target, 0), v.done,
        (SELECT mv.value FROM measurement_values mv JOIN measurements m ON m.id = mv.measurement_id
         WHERE m.key = 'sommeil' AND mv.day_date = d.date),
        (SELECT mv.value FROM measurement_values mv JOIN measurements m ON m.id = mv.measurement_id
@@ -803,6 +872,7 @@ SELECT d.date, COALESCE(h.name, ''), v.done,
 FROM days d
 LEFT JOIN habit_values v ON v.day_date = d.date
 LEFT JOIN habits h ON h.id = v.habit_id
+LEFT JOIN categories c ON c.id = h.category_id
 ORDER BY d.date, h.position, h.id`)
 	if err != nil {
 		return nil, err
@@ -812,9 +882,13 @@ ORDER BY d.date, h.position, h.id`)
 	for rows.Next() {
 		var row ExportRow
 		var sleep, coffee sql.NullFloat64
-		var done sql.NullBool
-		if err := rows.Scan(&row.Date, &row.Habit, &done, &sleep, &coffee); err != nil {
+		var done, counts sql.NullBool
+		if err := rows.Scan(&row.Date, &row.Habit, &row.Category, &counts, &row.Period, &row.Target, &done, &sleep, &coffee); err != nil {
 			return nil, err
+		}
+		if counts.Valid {
+			value := counts.Bool
+			row.Counts = &value
 		}
 		if done.Valid {
 			value := done.Bool
