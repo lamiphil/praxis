@@ -86,6 +86,7 @@ type measurementView struct {
 	// so Philippe knows what to unlink first. Empty when nothing links here.
 	DerivedByName string `json:"derivedByName"`
 	CategoryID    *int64 `json:"categoryId"`
+	Hidden        bool   `json:"hidden"`
 }
 
 // scaleOption is one tap target on the Journée scale measurement input.
@@ -724,6 +725,7 @@ func (a *App) saveHabitAction(r *http.Request) error {
 		ActiveUntil: r.FormValue("active_until"),
 		DerivedOp:   strings.TrimSpace(r.FormValue("derived_op")),
 		Suivi:       r.FormValue("suivi") == "1",
+		Hidden:      r.FormValue("hidden") == "1",
 		Period:      strings.TrimSpace(r.FormValue("period")),
 	}
 	if raw := strings.TrimSpace(r.FormValue("target")); raw != "" {
@@ -857,6 +859,7 @@ func (a *App) saveMeasurementAction(r *http.Request) error {
 		Hint:     r.FormValue("hint"),
 		Kind:     KindNumeric,
 		Archived: r.FormValue("archived") == "on",
+		Hidden:   r.FormValue("hidden") == "1",
 	}
 	if m.CategoryID, err = parseCategoryID(r); err != nil {
 		return err
@@ -917,6 +920,7 @@ func (a *App) saveScaleAction(r *http.Request) error {
 		Hint:     r.FormValue("hint"),
 		Kind:     KindScale,
 		Archived: r.FormValue("archived") == "on",
+		Hidden:   r.FormValue("hidden") == "1",
 	}
 	if m.CategoryID, err = parseCategoryID(r); err != nil {
 		return err
@@ -1318,7 +1322,7 @@ func newMeasurementView(m Measurement, value *float64) measurementView {
 		DefaultValue: formatOptionalNumber(m.DefaultValue), HasDefault: m.DefaultValue != nil,
 		TargetLabel: targetLabel(m), Value: formatOptionalNumber(value), State: m.TargetState(value),
 		Integer: m.Integer(), Archived: m.Archived, ValueCount: m.ValueCount,
-		HasCustomMin: hasCustomMin, HasCustomMax: hasCustomMax, CategoryID: m.CategoryID,
+		HasCustomMin: hasCustomMin, HasCustomMax: hasCustomMax, CategoryID: m.CategoryID, Hidden: m.Hidden,
 	}
 	for _, step := range allowedSteps {
 		view.Steps = append(view.Steps, stepOption{Value: formatNumber(step), Label: stepLabels[step], Selected: step == m.Step})

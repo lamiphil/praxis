@@ -2,14 +2,14 @@ import { useState } from 'react';
 import { PageState } from '../chrome';
 import { formatNumber } from '../chart';
 import { useResource, useTitle } from '../hooks';
-import { Actions, DangerDelete, Field, ManagedList, More, Sheet, SheetForm } from '../sheet';
+import { Actions, DangerDelete, EyeOff, Field, HIDDEN_HINT, ManagedList, More, Sheet, SheetForm, SwitchField } from '../sheet';
 import { CatBadge, CategoryPicker, useCategories } from '../categories';
 
 type Habit = {
   id: number; name: string; criterion: string; position: number; activeFrom: string; activeUntil: string;
   derivedMeasurementId: number | null; derivedOp: string; derivedThreshold: number | null;
   valueCount: number;
-  categoryId: number | null; suivi: boolean; period: Period; target: number;
+  categoryId: number | null; suivi: boolean; period: Period; target: number; hidden: boolean;
 };
 type Period = 'day' | 'week' | 'month';
 const PERIODS: { value: Period; label: string; max: number }[] = [
@@ -90,6 +90,7 @@ function HabitForm({ habit, isNew, data, onSaved }: { habit: Habit; isNew: boole
         <GoalFields habit={habit} />
       </div>
       <More open={linked !== '' || undefined}>
+        <SwitchField name="hidden" label="Masquer dans la Journée" initial={habit.hidden} hint={HIDDEN_HINT} />
         <Field label="Active dès"><input name="active_from" type="date" defaultValue={habit.activeFrom || data.today} required /></Field>
         {habit.activeUntil && <Field label="Archivée le"><input name="active_until" type="date" defaultValue={habit.activeUntil} /></Field>}
         <Field label="Cochée selon une mesure" wide>
@@ -131,7 +132,7 @@ function HabitForm({ habit, isNew, data, onSaved }: { habit: Habit; isNew: boole
   );
 }
 
-const blank: Habit = { id: 0, name: '', criterion: '', position: 0, activeFrom: '', activeUntil: '', derivedMeasurementId: null, derivedOp: '<=', derivedThreshold: 0, valueCount: 0, categoryId: null, suivi: false, period: 'day', target: 1 };
+const blank: Habit = { id: 0, name: '', criterion: '', position: 0, activeFrom: '', activeUntil: '', derivedMeasurementId: null, derivedOp: '<=', derivedThreshold: 0, valueCount: 0, categoryId: null, suivi: false, period: 'day', target: 1, hidden: false };
 
 export function HabitsPage() {
   useTitle('Habitudes');
@@ -155,6 +156,7 @@ export function HabitsPage() {
           const freq = frequencyText(h);
           return (
             <>
+              {h.hidden && <span className="set-tag is-quiet is-hidden" title="Masquée"><EyeOff /></span>}
               {c && <CatBadge c={c} small />}
               {h.suivi && <span className="set-tag is-quiet">Suivi</span>}
               {freq && <span className="set-tag">{freq}</span>}

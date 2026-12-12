@@ -5,7 +5,7 @@ export type WeekDay = {
 export type Period = 'day' | 'week' | 'month';
 export type Habit = {
   id: number; name: string; criterion: string; done: boolean;
-  categoryId: number | null; suivi: boolean; period: Period; target: number; periodDone: number;
+  categoryId: number | null; suivi: boolean; period: Period; target: number; periodDone: number; hidden: boolean;
 };
 export type Category = {
   id: number; name: string; emoji: string; color: string; position: number;
@@ -15,7 +15,7 @@ export type ScaleOption = { value: string; label: string };
 export type Measurement = {
   id: number; name: string; unit: string; hint: string; isScale: boolean; scale: ScaleOption[];
   step: string; min: string; max: string; targetMin: string; targetMax: string; targetLabel: string;
-  default: string; value: string; categoryId: number | null;
+  default: string; value: string; categoryId: number | null; hidden: boolean;
 };
 export type Day = {
   date: string; today: string; previous: string; next: string; canGoNext: boolean;

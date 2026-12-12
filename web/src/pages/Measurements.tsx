@@ -1,17 +1,21 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { PageState } from '../chrome';
 import { useResource, useTitle } from '../hooks';
-import { Actions, DangerDelete, Field, ManagedList, More, Sheet, SheetForm } from '../sheet';
+import { Actions, DangerDelete, EyeOff, Field, HIDDEN_HINT, ManagedList, More, Sheet, SheetForm, SwitchField } from '../sheet';
 import { CategoryPicker } from '../categories';
 
 export type MeasurementView = {
   id: number; key: string; name: string; unit: string; hint: string; scaleList: string;
   step: string; min: string; max: string; targetMin: string; targetMax: string; defaultValue: string;
   archived: boolean; valueCount: number; steps: { value: string; label: string; selected: boolean }[] | null;
-  hasCustomMin: boolean; hasCustomMax: boolean; derivedByName: string; categoryId: number | null;
+  hasCustomMin: boolean; hasCustomMax: boolean; derivedByName: string; categoryId: number | null; hidden: boolean;
 };
 
 // "7–9 h", "≤ 3", "≥ 2 km" or just the unit.
+export function HiddenMeta({ m, children }: { m: MeasurementView; children: ReactNode }) {
+  return <>{m.hidden && <span className="set-tag is-quiet is-hidden" title="Masquée"><EyeOff /></span>}{children}</>;
+}
+
 export function goalLabel(m: MeasurementView) {
   const unit = m.unit ? ` ${m.unit}` : '';
   if (m.targetMin && m.targetMax) return m.targetMin === m.targetMax ? `${m.targetMin}${unit}` : `${m.targetMin}–${m.targetMax}${unit}`;
@@ -72,6 +76,7 @@ function MeasurementForm({ m, isNew, onSaved }: { m: MeasurementView; isNew: boo
         <CategoryPicker initial={m.categoryId} />
       </div>
       <More open={m.hasCustomMin || m.hasCustomMax || undefined}>
+        <SwitchField name="hidden" label="Masquer dans la Journée" initial={m.hidden} hint={HIDDEN_HINT} />
         <Field label="Précision"><select name="step" defaultValue={step}>
           {(m.steps ?? []).map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
         </select></Field>
@@ -103,7 +108,7 @@ export function MeasurementsPage() {
         addLabel="Ajouter une mesure"
         items={data.measurements.filter((m) => !m.archived)}
         archived={data.measurements.filter((m) => m.archived)}
-        meta={goalLabel}
+        meta={(m) => <HiddenMeta m={m}>{goalLabel(m)}</HiddenMeta>}
         onOpen={(m) => setOpen({ m, isNew: false })}
         onAdd={() => setOpen({ m: data.new, isNew: true })}
         reorderEndpoint="/api/measurements/reorder"

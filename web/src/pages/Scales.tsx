@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { PageState } from '../chrome';
 import { useResource, useTitle } from '../hooks';
-import { Field, ManagedList, More, Sheet, SheetForm } from '../sheet';
+import { Field, HIDDEN_HINT, ManagedList, More, Sheet, SheetForm, SwitchField } from '../sheet';
+import { HiddenMeta } from './Measurements';
 import { MeasureActions, type MeasurementView } from './Measurements';
 import { CategoryPicker } from '../categories';
 
@@ -54,6 +55,7 @@ function ScaleForm({ m, isNew, onSaved }: { m: MeasurementView; isNew: boolean; 
         </div>
       </fieldset>
       <More>
+        <SwitchField name="hidden" label="Masquer dans la Journée" initial={m.hidden} hint={HIDDEN_HINT} />
         <Field label="Objectif min.">{choice('target_min', m.targetMin, 'Aucun')}</Field>
         <Field label="Objectif max.">{choice('target_max', m.targetMax, 'Aucun')}</Field>
         <Field label="Par défaut" wide>{choice('default_value', m.defaultValue, 'Aucune')}</Field>
@@ -77,7 +79,7 @@ export function ScalesPage() {
         addLabel="Ajouter une échelle"
         items={data.scales.filter((m) => !m.archived)}
         archived={data.scales.filter((m) => m.archived)}
-        meta={valuesLabel}
+        meta={(m) => <HiddenMeta m={m}>{valuesLabel(m)}</HiddenMeta>}
         onOpen={(m) => setOpen({ m, isNew: false })}
         onAdd={() => setOpen({ m: data.new, isNew: true })}
         reorderEndpoint="/api/scales/reorder"

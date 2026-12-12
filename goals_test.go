@@ -215,3 +215,36 @@ func TestCategoriesAssignAndDelete(t *testing.T) {
 		t.Fatalf("measurement still in a deleted category: %+v", m)
 	}
 }
+
+func TestHiddenIsVisualOnly(t *testing.T) {
+	store := testStore(t)
+	id := addHabit(t, store, Habit{Name: "Discret", Position: 3, Hidden: true})
+	if err := store.SaveMeasurement(Measurement{Name: "Secret", Kind: KindNumeric, Step: 1, Min: 0, Max: 10, Hidden: true}); err != nil {
+		t.Fatal(err)
+	}
+	if m := measurementByKey(t, store, "secret"); !m.Hidden {
+		t.Fatalf("measurement lost its hidden flag: %+v", m)
+	}
+	saveTicks(t, store, map[string][]int64{"2026-11-16": {id}})
+	day, err := store.Day("2026-11-16")
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, h := range day.Habits {
+		if h.ID == id {
+			found = h.Hidden && h.Done
+		}
+	}
+	if !found {
+		t.Fatal("hidden habit missing from the day or not done")
+	}
+	statuses, err := store.DayStatuses("2026-11-16", "2026-11-16")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Lire, Bouger and Discret are daily goals; the hidden one still counts.
+	if s := statuses["2026-11-16"]; s.Goals != 3 || s.GoalsDone != 1 {
+		t.Fatalf("hidden goal must still count: %+v", s)
+	}
+}

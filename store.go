@@ -44,6 +44,9 @@ type Habit struct {
 	// Suivi marks a habit that is only tracked: it never enters scores or
 	// streaks. Stored inverted as habits.counts so the zero value is a goal.
 	Suivi bool `json:"suivi"`
+	// Hidden tucks the habit into Journée's "Masqués" drop-down. Visual
+	// only: a hidden goal still counts in scores and streaks.
+	Hidden bool `json:"hidden"`
 	// Period (day, week, month) and Target (times per period) judge a goal.
 	Period string `json:"period"`
 	Target int    `json:"target"`
@@ -54,7 +57,7 @@ type Habit struct {
 
 const habitColumns = `h.id, h.name, h.criterion, h.position, h.active_from, COALESCE(h.active_until, ''),
        h.derived_measurement_id, h.derived_op, h.derived_threshold,
-       h.category_id, h.counts, h.period, h.target`
+       h.category_id, h.counts, h.period, h.target, h.hidden`
 
 func scanHabit(row rowScanner, extra ...any) (Habit, error) {
 	var habit Habit
@@ -63,7 +66,7 @@ func scanHabit(row rowScanner, extra ...any) (Habit, error) {
 	var derivedThreshold sql.NullFloat64
 	var counts bool
 	dest := append([]any{&habit.ID, &habit.Name, &habit.Criterion, &habit.Position, &habit.ActiveFrom, &habit.ActiveUntil,
-		&derivedID, &derivedOp, &derivedThreshold, &categoryID, &counts, &habit.Period, &habit.Target}, extra...)
+		&derivedID, &derivedOp, &derivedThreshold, &categoryID, &counts, &habit.Period, &habit.Target, &habit.Hidden}, extra...)
 	if err := row.Scan(dest...); err != nil {
 		return habit, err
 	}
@@ -255,6 +258,8 @@ CREATE TABLE IF NOT EXISTS push_deliveries (
 		{"habits", "counts", "ALTER TABLE habits ADD COLUMN counts INTEGER NOT NULL DEFAULT 1 CHECK (counts IN (0, 1))"},
 		{"habits", "period", "ALTER TABLE habits ADD COLUMN period TEXT NOT NULL DEFAULT 'day' CHECK (period IN ('day', 'week', 'month'))"},
 		{"habits", "target", "ALTER TABLE habits ADD COLUMN target INTEGER NOT NULL DEFAULT 1 CHECK (target BETWEEN 1 AND 31)"},
+		// v0.11.0: hidden items sit in a drop-down on Journée.
+		{"habits", "hidden", "ALTER TABLE habits ADD COLUMN hidden INTEGER NOT NULL DEFAULT 0 CHECK (hidden IN (0, 1))"},
 	} {
 		var exists int
 		if err := s.db.QueryRow("SELECT COUNT(*) FROM pragma_table_info(?) WHERE name = ?", migration.table, migration.name).Scan(&exists); err != nil {
@@ -577,9 +582,9 @@ func (s *Store) SaveHabit(habit Habit) error {
 	if habit.ID == 0 {
 		_, err := s.db.Exec(`
 INSERT INTO habits (name, criterion, position, active_from, active_until,
-  derived_measurement_id, derived_op, derived_threshold, category_id, counts, period, target)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, habit.Name, habit.Criterion, habit.Position, habit.ActiveFrom, activeUntil,
-			derivedID, derivedOp, derivedThreshold, nullableID(habit.CategoryID), !habit.Suivi, habit.Period, habit.Target)
+  derived_measurement_id, derived_op, derived_threshold, category_id, counts, period, target, hidden)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, habit.Name, habit.Criterion, habit.Position, habit.ActiveFrom, activeUntil,
+			derivedID, derivedOp, derivedThreshold, nullableID(habit.CategoryID), !habit.Suivi, habit.Period, habit.Target, habit.Hidden)
 		return err
 	}
 	tx, err := s.db.Begin()
@@ -601,9 +606,9 @@ WHERE habit_id = ? AND (day_date < ? OR (? IS NOT NULL AND day_date > ?))`,
 	result, err := tx.Exec(`
 UPDATE habits SET name = ?, criterion = ?, position = ?, active_from = ?, active_until = ?,
   derived_measurement_id = ?, derived_op = ?, derived_threshold = ?,
-  category_id = ?, counts = ?, period = ?, target = ?
+  category_id = ?, counts = ?, period = ?, target = ?, hidden = ?
 WHERE id = ?`, habit.Name, habit.Criterion, habit.Position, habit.ActiveFrom, activeUntil,
-		derivedID, derivedOp, derivedThreshold, nullableID(habit.CategoryID), !habit.Suivi, habit.Period, habit.Target, habit.ID)
+		derivedID, derivedOp, derivedThreshold, nullableID(habit.CategoryID), !habit.Suivi, habit.Period, habit.Target, habit.Hidden, habit.ID)
 	if err != nil {
 		return err
 	}

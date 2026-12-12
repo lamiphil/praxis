@@ -112,6 +112,7 @@ type apiHabit struct {
 	Period     string `json:"period"`
 	Target     int    `json:"target"`
 	PeriodDone int    `json:"periodDone"`
+	Hidden     bool   `json:"hidden"`
 }
 
 type apiScaleOption struct {
@@ -137,6 +138,7 @@ type apiMeasurement struct {
 	Default     string           `json:"default"`
 	Value       string           `json:"value"`
 	CategoryID  *int64           `json:"categoryId"`
+	Hidden      bool             `json:"hidden"`
 }
 
 type apiDayResponse struct {
@@ -182,14 +184,14 @@ func (a *App) apiDay(w http.ResponseWriter, r *http.Request) {
 	for _, h := range page.VisibleHabits() {
 		out.Habits = append(out.Habits, apiHabit{
 			ID: h.ID, Name: h.Name, Criterion: h.Criterion, Done: h.Done,
-			CategoryID: h.CategoryID, Suivi: h.Suivi, Period: h.Period, Target: h.Target, PeriodDone: h.PeriodDone,
+			CategoryID: h.CategoryID, Suivi: h.Suivi, Period: h.Period, Target: h.Target, PeriodDone: h.PeriodDone, Hidden: h.Hidden,
 		})
 	}
 	for _, m := range page.Measurements {
 		item := apiMeasurement{
 			ID: m.ID, Name: m.Name, Unit: m.Unit, Hint: m.Hint, IsScale: m.IsScale, Scale: []apiScaleOption{},
 			Step: m.Step, Min: m.Min, Max: m.Max, TargetMin: m.TargetMin, TargetMax: m.TargetMax,
-			TargetLabel: m.TargetLabel, Value: m.Value, CategoryID: m.CategoryID,
+			TargetLabel: m.TargetLabel, Value: m.Value, CategoryID: m.CategoryID, Hidden: m.Hidden,
 		}
 		if m.HasDefault {
 			item.Default = m.DefaultValue

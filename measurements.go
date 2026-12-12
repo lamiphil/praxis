@@ -44,6 +44,8 @@ type Measurement struct {
 	ValueCount   int
 	// CategoryID is the optional visual group (v0.10.0).
 	CategoryID *int64
+	// Hidden tucks the measurement into Journée's "Masqués" drop-down.
+	Hidden bool
 }
 
 // IsScale reports whether the measurement is a scale measurement.
@@ -79,7 +81,7 @@ const (
 const measurementColumns = `m.id, m.key, m.name, m.unit, m.kind,
        COALESCE(m.scale_values, ''), m.step, m.min_value, m.max_value,
        m.target_min, m.target_max, m.default_value, m.hint, m.position, m.reminder, m.archived_at IS NOT NULL,
-       m.category_id`
+       m.category_id, m.hidden`
 
 const measurementSchema = `
 CREATE TABLE IF NOT EXISTS measurements (
@@ -154,6 +156,8 @@ func (s *Store) migrateMeasurements() error {
 		{"default_value", "ALTER TABLE measurements ADD COLUMN default_value REAL"},
 		// v0.10.0: optional category, shared with habits.
 		{"category_id", "ALTER TABLE measurements ADD COLUMN category_id INTEGER REFERENCES categories(id)"},
+		// v0.11.0: hidden items sit in a drop-down on Journée.
+		{"hidden", "ALTER TABLE measurements ADD COLUMN hidden INTEGER NOT NULL DEFAULT 0 CHECK (hidden IN (0, 1))"},
 	} {
 		var exists int
 		if err := s.db.QueryRow("SELECT COUNT(*) FROM pragma_table_info('measurements') WHERE name = ?", migration.name).Scan(&exists); err != nil {
@@ -320,7 +324,7 @@ func scanMeasurement(row rowScanner, extra ...any) (Measurement, error) {
 	var scaleValues string
 	dest := append([]any{&m.ID, &m.Key, &m.Name, &m.Unit, &m.Kind, &scaleValues,
 		&m.Step, &m.Min, &m.Max,
-		&targetMin, &targetMax, &defaultValue, &m.Hint, &m.Position, &m.Reminder, &m.Archived, &categoryID}, extra...)
+		&targetMin, &targetMax, &defaultValue, &m.Hint, &m.Position, &m.Reminder, &m.Archived, &categoryID, &m.Hidden}, extra...)
 	if err := row.Scan(dest...); err != nil {
 		return m, err
 	}
@@ -557,13 +561,13 @@ func (s *Store) SaveMeasurement(m Measurement) error {
 		// The reminder column is left at its DEFAULT (0) since v0.4.0: the reminder is now global.
 		nextArgs := []any{key, m.Name, m.Unit, m.Kind, encodedScale, m.Step, m.Min, m.Max,
 			nullableFloat(m.TargetMin), nullableFloat(m.TargetMax), nullableFloat(m.DefaultValue), m.Hint, m.Archived,
-			nullableID(m.CategoryID)}
+			nullableID(m.CategoryID), m.Hidden}
 		if _, err := tx.Exec(`
 INSERT INTO measurements (key, name, unit, kind, scale_values, step, min_value, max_value,
-  target_min, target_max, default_value, hint, position, archived_at, category_id)
+  target_min, target_max, default_value, hint, position, archived_at, category_id, hidden)
 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
   (SELECT COALESCE(MAX(position), 0) + 1 FROM measurements),
-  CASE WHEN ? THEN CURRENT_TIMESTAMP END, ?)`,
+  CASE WHEN ? THEN CURRENT_TIMESTAMP END, ?, ?)`,
 			nextArgs...); err != nil {
 			return err
 		}
@@ -601,10 +605,10 @@ VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
 UPDATE measurements SET name = ?, unit = ?, scale_values = ?, step = ?, min_value = ?, max_value = ?,
   target_min = ?, target_max = ?, default_value = ?, hint = ?,
   archived_at = CASE WHEN ? THEN COALESCE(archived_at, CURRENT_TIMESTAMP) END,
-  category_id = ?
+  category_id = ?, hidden = ?
 WHERE id = ?`, m.Name, m.Unit, encodedScale, m.Step, m.Min, m.Max,
 		nullableFloat(m.TargetMin), nullableFloat(m.TargetMax), nullableFloat(m.DefaultValue),
-		m.Hint, m.Archived, nullableID(m.CategoryID), m.ID)
+		m.Hint, m.Archived, nullableID(m.CategoryID), m.Hidden, m.ID)
 	if err != nil {
 		return err
 	}

@@ -3,6 +3,7 @@ import { AnimatePresence, motion, useReducedMotion, type PanInfo } from 'motion/
 import { Drawer } from '@base-ui/react/drawer';
 import { type Category, type Day, type Draft, type Habit, type Measurement, draftFrom, fetchDay, saveDraft } from '../api';
 import { CatBadge, UNCATEGORIZED, groupByCategory, type Group } from '../categories';
+import { EyeSwap } from '../sheet';
 import { navigate, useLocation } from '../router';
 import { Sheet } from '../sheet';
 import { ValueEntry } from '../entry';
@@ -147,8 +148,46 @@ export function DayPage() {
   const row = (h: Habit, badge?: Category | null) => (
     <HabitRow key={h.id} h={h} checked={draft.done.has(h.id)} onToggle={() => toggle(h)} badge={badge} reduce={!!reduce} />
   );
-  const goalGroups = groupByCategory(goals, day.categories);
-  const measureGroups = groupByCategory(measures, day.categories);
+  // Hidden is visual only: counts above include hidden items.
+  const shown = <T extends { hidden: boolean }>(items: T[]) => items.filter((i) => !i.hidden);
+  const tucked = <T extends { hidden: boolean }>(items: T[]) => items.filter((i) => i.hidden);
+  const goalGroups = groupByCategory(shown(goals), day.categories);
+  const measureGroups = groupByCategory(shown(measures), day.categories);
+  const hiddenGoals = tucked(goals);
+  const setValueOf = (m: Measurement) => (v: string) => update((d) => ({ ...d, values: new Map(d.values).set(m.id, v) }));
+  const measureRow = (m: Measurement, badge?: Category | null) => {
+    const value = draft.values.get(m.id) ?? '';
+    const setValue = setValueOf(m);
+    return (
+      <div key={m.id} className="px-measure" data-state={stateOf(m, value)}>
+        <button type="button" className="px-measure-open" onClick={() => setSheet(m)}>
+          <span className="px-dot" aria-hidden="true" />
+          <span className="px-measure-text">
+            <span className="px-measure-name">{badge && <CatBadge c={badge} small />}{m.name}</span>
+            <span className="px-measure-sub">{m.targetLabel || m.unit}</span>
+          </span>
+        </button>
+        <div className="px-stepper">
+          <button type="button" aria-label={`Diminuer ${m.name}`} onClick={() => setValue(stepValue(m, value, -1))}><Minus /></button>
+          <ValueEntry m={m} value={value} onChange={setValue} />
+          <button type="button" aria-label={`Augmenter ${m.name}`} onClick={() => setValue(stepValue(m, value, 1))}><Plus /></button>
+        </div>
+      </div>
+    );
+  };
+  const scaleRow = (m: Measurement) => {
+    const value = draft.values.get(m.id) ?? '';
+    const category = categoryOf(m.categoryId);
+    return (
+      <div key={m.id} className="px-hero" data-set={value !== '' || undefined}>
+        <div className="px-hero-head">
+          <h3>{category && <CatBadge c={category} small />}{m.name}</h3>
+          {m.hint && <p>{m.hint}</p>}
+        </div>
+        <Segments name={`scale-${m.id}`} label={m.name} large options={m.scale} value={value} onChange={setValueOf(m)} />
+      </div>
+    );
+  };
 
   return (
     <>
@@ -197,6 +236,14 @@ export function DayPage() {
               }}>
                 {(items) => items.map((h) => row(h))}
               </Groups>
+              <Tucked
+                id="px-tucked-habits"
+                done={hiddenGoals.filter((h) => draft.done.has(h.id)).length}
+                total={hiddenGoals.length}
+                reduce={!!reduce}
+              >
+                {hiddenGoals.map((h) => row(h, categoryOf(h.categoryId)))}
+              </Tucked>
             </section>
 
             {suivis.length > 0 && (
@@ -205,9 +252,14 @@ export function DayPage() {
                   <h2 id="px-suivis">Suivis</h2>
                   <p className="px-count">Hors score</p>
                 </div>
-                <div className="px-list">
-                  {suivis.map((h) => row(h, categoryOf(h.categoryId)))}
-                </div>
+                {shown(suivis).length > 0 && (
+                  <div className="px-list">
+                    {shown(suivis).map((h) => row(h, categoryOf(h.categoryId)))}
+                  </div>
+                )}
+                <Tucked id="px-tucked-suivis" done={tucked(suivis).filter((h) => draft.done.has(h.id)).length} total={tucked(suivis).length} reduce={!!reduce}>
+                  {tucked(suivis).map((h) => row(h, categoryOf(h.categoryId)))}
+                </Tucked>
               </section>
             )}
 
@@ -218,27 +270,11 @@ export function DayPage() {
                   <p className="px-count">{filled} sur {measures.length}</p>
                 </div>
                 <Groups name="measures" groups={measureGroups} count={(items) => `${items.filter(has).length}/${items.length}`}>
-                  {(items) => items.map((m) => {
-                    const value = draft.values.get(m.id) ?? '';
-                    const setValue = (v: string) => update((d) => ({ ...d, values: new Map(d.values).set(m.id, v) }));
-                    return (
-                      <div key={m.id} className="px-measure" data-state={stateOf(m, value)}>
-                        <button type="button" className="px-measure-open" onClick={() => setSheet(m)}>
-                          <span className="px-dot" aria-hidden="true" />
-                          <span className="px-measure-text">
-                            <span className="px-measure-name">{m.name}</span>
-                            <span className="px-measure-sub">{m.targetLabel || m.unit}</span>
-                          </span>
-                        </button>
-                        <div className="px-stepper">
-                          <button type="button" aria-label={`Diminuer ${m.name}`} onClick={() => setValue(stepValue(m, value, -1))}><Minus /></button>
-                          <ValueEntry m={m} value={value} onChange={setValue} />
-                          <button type="button" aria-label={`Augmenter ${m.name}`} onClick={() => setValue(stepValue(m, value, 1))}><Plus /></button>
-                        </div>
-                      </div>
-                    );
-                  })}
+                  {(items) => items.map((m) => measureRow(m))}
                 </Groups>
+                <Tucked id="px-tucked-measures" done={tucked(measures).filter(has).length} total={tucked(measures).length} reduce={!!reduce}>
+                  {tucked(measures).map((m) => measureRow(m, categoryOf(m.categoryId)))}
+                </Tucked>
               </section>
             )}
 
@@ -247,27 +283,10 @@ export function DayPage() {
                 <h2 id="px-felt">Ressenti</h2>
                 <p className="px-count">{felt} sur {scales.length}</p>
               </div>
-              <div className="px-list">
-                {scales.map((m) => {
-                  const value = draft.values.get(m.id) ?? '';
-                  return (
-                    <div key={m.id} className="px-hero" data-set={value !== '' || undefined}>
-                      <div className="px-hero-head">
-                        <h3>{categoryOf(m.categoryId) && <CatBadge c={categoryOf(m.categoryId)!} small />}{m.name}</h3>
-                        {m.hint && <p>{m.hint}</p>}
-                      </div>
-                      <Segments
-                        name={`scale-${m.id}`}
-                        label={m.name}
-                        large
-                        options={m.scale}
-                        value={value}
-                        onChange={(v) => update((d) => ({ ...d, values: new Map(d.values).set(m.id, v) }))}
-                      />
-                    </div>
-                  );
-                })}
-              </div>
+              {shown(scales).length > 0 && <div className="px-list">{shown(scales).map(scaleRow)}</div>}
+              <Tucked id="px-tucked-scales" done={tucked(scales).filter(has).length} total={tucked(scales).length} reduce={!!reduce}>
+                {tucked(scales).map(scaleRow)}
+              </Tucked>
             </section>
           </motion.div>
         </AnimatePresence>
@@ -283,6 +302,51 @@ export function DayPage() {
         )}
       </Sheet>
     </>
+  );
+}
+
+// Hidden items of a section, folded under a "Masqués" drop-down that
+// starts closed. The chip shows how many are done, so nothing is forgotten.
+function Tucked({ id, done, total, reduce, children }: {
+  id: string; done: number; total: number; reduce: boolean; children: ReactNode;
+}) {
+  const [open, setOpen] = useState(false);
+  // Stays fused to the list until the close animation ends.
+  const [fused, setFused] = useState(false);
+  if (total === 0) return null;
+  const complete = done === total;
+  return (
+    <div className="px-tucked" data-open={open || undefined} data-fused={open || fused || undefined}>
+      <button type="button" className="px-tucked-toggle" aria-expanded={open} aria-controls={id} onClick={() => { setFused(true); setOpen(!open); }}>
+        <EyeSwap open={open} />
+        <span className="px-tucked-label">Masqués</span>
+        <span className="px-tucked-count" data-complete={complete || undefined}>
+          {done}/{total}<span className="visually-hidden"> faits</span>
+        </span>
+        <svg className="px-tucked-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+      </button>
+      <AnimatePresence initial={false} onExitComplete={() => setFused(false)}>
+        {open && (
+          <motion.div
+            id={id}
+            className="px-tucked-body"
+            initial={reduce ? { opacity: 0 } : { opacity: 0, height: 0 }}
+            animate={reduce ? { opacity: 1 } : { opacity: 1, height: 'auto' }}
+            exit={reduce ? { opacity: 0 } : { opacity: 0, height: 0 }}
+            transition={{ duration: 0.26, ease: EASE_OUT }}
+          >
+            <motion.div
+              className="px-list"
+              initial={reduce ? false : { y: -6 }}
+              animate={{ y: 0 }}
+              transition={{ duration: 0.26, ease: EASE_OUT }}
+            >
+              {children}
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
   );
 }
 

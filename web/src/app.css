@@ -923,6 +923,7 @@ input.px-sheet-number {
 
 /* Habit sheet: goal switch and frequency */
 .sf-switch-field { grid-template-columns: 1fr auto; align-items: center; gap: 12px; }
+.sf-switch-field:has(.sf-switch-icon) { grid-template-columns: auto 1fr auto; }
 .sf-switch-text { display: grid; gap: 2px; }
 .sf-switch-text > span:first-child { color: var(--text); font-size: .95rem; font-weight: 600; }
 .sf-hint { color: var(--muted); font-size: .82rem; }
@@ -979,4 +980,103 @@ input.px-sheet-number {
 @media (max-width: 420px) {
   .goal-row { grid-template-columns: minmax(0, 1fr) 54px 84px; }
   .goal-bar { display: none; }
+}
+
+/* ---------- Hidden items (v0.11.0) ----------
+   Each Journée section folds its hidden items under a "Masqués" pill. It
+   reads as a quiet dashed placeholder when closed and turns into a solid
+   card header when open. */
+
+.px-tucked { margin-top: 10px; }
+.px-tucked-toggle {
+  width: 100%;
+  min-width: 0;
+  min-height: 46px;
+  padding: 0 14px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--muted);
+  font-size: .9rem;
+  font-weight: 600;
+  text-align: left;
+  background: transparent;
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--radius-lg);
+  box-shadow: none;
+  transition: background-color 180ms ease, border-color 180ms ease, color 180ms ease, transform 120ms var(--ease-out);
+}
+.px-tucked-toggle:active { transform: scale(.985); }
+.px-tucked-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (hover: hover) {
+  .px-tucked-toggle:hover { color: var(--text); background: var(--surface); }
+}
+.px-tucked[data-open] .px-tucked-toggle { color: var(--text); background: var(--surface); border-style: solid; border-color: var(--line); }
+.px-tucked-toggle .eye-swap { width: 18px; height: 18px; }
+.px-tucked-label { flex: 1; }
+.px-tucked-count {
+  padding: 2px 9px;
+  font-size: .78rem;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  background: var(--surface-2);
+  border-radius: 999px;
+  transition: background-color 200ms ease, color 200ms ease;
+}
+.px-tucked-count[data-complete] { color: var(--accent-ink); background: var(--accent-soft); }
+.px-tucked-chevron {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: transform 260ms var(--ease-out);
+}
+.px-tucked[data-open] .px-tucked-chevron { transform: rotate(180deg); }
+/* Open, the pill and the list fuse into one card. */
+.px-tucked-toggle { transition: background-color 180ms ease, border-color 180ms ease, color 180ms ease, border-radius 200ms var(--ease-out), transform 120ms var(--ease-out); }
+.px-tucked[data-fused] .px-tucked-toggle { border-bottom-color: transparent; border-radius: var(--radius-lg) var(--radius-lg) 0 0; }
+.px-tucked-body { overflow: hidden; }
+.px-tucked-body > .px-list { margin-top: 0; border-top: 1px solid var(--line); border-top-left-radius: 0; border-top-right-radius: 0; }
+@media (prefers-reduced-motion: reduce) {
+  .px-tucked-chevron, .px-tucked-toggle { transition: none; }
+}
+
+.icon-eye-off { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.set-tag.is-hidden { padding: 3px 6px; display: inline-grid; place-items: center; }
+.set-tag.is-hidden .icon-eye-off { width: 14px; height: 14px; }
+.px-measure-name .cat-badge { margin-right: 8px; vertical-align: -5px; }
+
+/* Eye tile in front of the "Masquer" switch: open eye while visible, it
+   swaps to a closed eye on the accent tint once hidden. */
+.sf-switch-icon {
+  width: 38px;
+  height: 38px;
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+  background: var(--surface-2);
+  border-radius: 12px;
+  transition: background-color 200ms ease, color 200ms ease;
+}
+.sf-switch-icon .eye-swap { width: 20px; height: 20px; }
+.sf-switch-field[data-on] .sf-switch-icon { color: var(--accent-ink); background: var(--accent-soft); }
+
+/* Eye swap: both icons share one grid cell; the visible one is sharp and
+   full size, the other one is shrunk, blurred and transparent. */
+.eye-swap { display: inline-grid; flex: none; }
+.eye-swap > svg {
+  grid-area: 1 / 1;
+  width: 100%;
+  height: 100%;
+  transition: opacity 200ms var(--ease-out), transform 220ms var(--ease-out), filter 200ms var(--ease-out);
+}
+.eye-swap > svg:first-child,
+.eye-swap[data-open] > svg:last-child { opacity: 0; transform: scale(.5); filter: blur(3px); }
+.eye-swap[data-open] > svg:first-child { opacity: 1; transform: none; filter: none; }
+@media (prefers-reduced-motion: reduce) {
+  .eye-swap > svg { transition: opacity 150ms ease; transform: none !important; filter: none !important; }
 }

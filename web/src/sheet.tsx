@@ -202,3 +202,58 @@ export function ManagedList<T extends Item>({ title, addLabel, items, archived, 
     </main>
   );
 }
+
+// A labelled on/off switch that posts `name` as "1" or "0" with its form.
+// The leading tile shows an eye that closes when the item is hidden.
+export function SwitchField({ name, label, initial, hint }: {
+  name: string; label: string; initial: boolean; hint: (on: boolean) => string;
+}) {
+  const [on, setOn] = useState(initial);
+  const id = `sw-${name}`;
+  return (
+    <div className="sf-field wide sf-switch-field" data-on={on || undefined}>
+      <input type="hidden" name={name} value={on ? '1' : '0'} />
+      <span className="sf-switch-icon"><EyeSwap open={!on} /></span>
+      <span className="sf-switch-text">
+        <span id={`${id}-label`}>{label}</span>
+        <span className="sf-hint" id={`${id}-hint`}>{hint(on)}</span>
+      </span>
+      <button type="button" role="switch" className="set-switch" aria-checked={on} aria-labelledby={`${id}-label`} aria-describedby={`${id}-hint`} onClick={() => setOn(!on)}>
+        <span aria-hidden="true" />
+      </button>
+    </div>
+  );
+}
+
+// Open and closed eyes stacked in one cell; CSS crossfades between them, so
+// nothing is added or removed from the layout while the swap runs.
+export function EyeSwap({ open }: { open: boolean }) {
+  return (
+    <span className="eye-swap" data-open={open || undefined} aria-hidden="true">
+      <Eye />
+      <EyeOff />
+    </span>
+  );
+}
+
+export function Eye() {
+  return (
+    <svg className="icon-eye-off" viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M2.06 12.35a1 1 0 0 1 0-.7 10.75 10.75 0 0 1 19.88 0 1 1 0 0 1 0 .7 10.75 10.75 0 0 1-19.88 0" />
+      <circle cx="12" cy="12" r="3" />
+    </svg>
+  );
+}
+
+export function EyeOff() {
+  return (
+    <svg className="icon-eye-off" viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M10.7 5.1A10.4 10.4 0 0 1 12 5c6.5 0 10 7 10 7a17.6 17.6 0 0 1-2.2 3.2M6.6 6.6A17.4 17.4 0 0 0 2 12s3.5 7 10 7a9.7 9.7 0 0 0 5.4-1.6" />
+      <path d="M9.9 9.9a3 3 0 0 0 4.2 4.2M2 2l20 20" />
+    </svg>
+  );
+}
+
+export const HIDDEN_HINT = (on: boolean) => (on
+  ? 'Sous « Masqués ». Compte toujours.'
+  : 'Visible directement dans la Journée.');
