@@ -2,15 +2,17 @@ import { useRef, useState } from 'react';
 import type { Measurement } from './api';
 import { display, parseEntry } from './measure';
 import { RollingValue } from './ui';
+import { text, useLanguage } from './i18n';
 
 // The number between − and +: click or tap it to type a value. Enter or
 // leaving the field keeps it, Escape cancels.
 export function ValueEntry({ m, value, onChange, big }: {
   m: Measurement; value: string; onChange: (v: string) => void; big?: boolean;
 }) {
+  const { language } = useLanguage();
   const [draft, setDraft] = useState<string | null>(null);
   const cancelled = useRef(false);
-  const label = `${m.name}${m.unit ? ` en ${m.unit}` : ''}`;
+  const label = `${m.name}${m.unit ? ` ${text(language, 'en', 'in')} ${m.unit}` : ''}`;
 
   if (draft !== null) {
     const input = (
@@ -41,7 +43,7 @@ export function ValueEntry({ m, value, onChange, big }: {
   }
 
   const open = () => setDraft(value === '' ? '' : display(value));
-  const name = `${label} : ${value === '' ? 'vide' : display(value)}, modifier`;
+  const name = `${label}: ${value === '' ? text(language, 'vide', 'empty') : display(value)}, ${text(language, 'modifier', 'edit')}`;
   return big ? (
     <button type="button" className="px-entry px-sheet-number" aria-label={name} onClick={open}>{display(value)}</button>
   ) : (

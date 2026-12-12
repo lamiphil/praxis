@@ -8,6 +8,7 @@ import { MeasurementsPage } from './pages/Measurements';
 import { ScalesPage } from './pages/Scales';
 import { SettingsPage } from './pages/Settings';
 import { TrendsPage } from './pages/Trends';
+import { useLanguage, text } from './i18n';
 import { useLocation } from './router';
 
 type Route = { tab: string; exact: boolean; Page: () => ReactNode };
@@ -24,13 +25,14 @@ const ROUTES: Record<string, Route> = {
 };
 
 export function App() {
+  const { language } = useLanguage();
   const path = useLocation().split('?')[0];
   const route = ROUTES[path];
   if (!route) {
     return (
       <>
         <TabBar current="" exact />
-        <main id="main" className="page narrow"><p className="empty">Page introuvable. <a href="/day">Retour à la Journée</a></p></main>
+        <main id="main" className="page narrow"><p className="empty">{text(language, 'Page introuvable.', 'Page not found.')} <a href="/day">{text(language, 'Retour à la Journée', 'Back to Day')}</a></p></main>
       </>
     );
   }

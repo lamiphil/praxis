@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Reorder, useDragControls, type DragControls } from 'motion/react';
 import { postForm } from './api';
+import { text, useLanguage } from './i18n';
 
 type Status = { kind: 'idle' | 'saving' | 'saved' | 'error'; message: string };
 
@@ -15,9 +16,10 @@ function useStatus() {
 }
 
 export function StatusText({ status }: { status: Status }) {
+  const { language } = useLanguage();
   return (
     <p className="form-status" data-kind={status.kind} role={status.kind === 'error' ? 'alert' : 'status'} aria-live="polite">
-      {status.kind === 'saving' ? 'Enregistrement…' : status.message}
+      {status.kind === 'saving' ? text(language, 'Enregistrement…', 'Saving…') : status.message}
     </p>
   );
 }
@@ -32,6 +34,7 @@ export function SortableList<T extends Item>({ items, tail = [], endpoint, onSav
   items: T[]; tail?: number[]; endpoint: string; onSaved: () => unknown;
   children: (item: T, handle: ReactNode) => ReactNode;
 }) {
+  const { language } = useLanguage();
   const serverOrder = items.map((item) => item.id).join(',');
   const [order, setOrder] = useState(() => items.map((item) => item.id));
   const [status, setStatus] = useStatus();
@@ -42,7 +45,7 @@ export function SortableList<T extends Item>({ items, tail = [], endpoint, onSav
     setStatus({ kind: 'saving', message: '' });
     try {
       await postForm(endpoint, new URLSearchParams({ order: [...next, ...tail].join(',') }));
-      setStatus({ kind: 'saved', message: 'Ordre enregistré' });
+      setStatus({ kind: 'saved', message: text(language, 'Ordre enregistré', 'Order saved') });
       await onSaved();
     } catch (e) {
       setStatus({ kind: 'error', message: message(e) });
@@ -94,12 +97,13 @@ function SortableItem({ id, onDrop, children }: { id: number; onDrop: () => void
 }
 
 function Handle({ name, controls, onMove }: { name: string; controls: DragControls; onMove: (delta: number) => void }) {
+  const { language } = useLanguage();
   return (
     <button
       className="drag-handle"
       type="button"
-      aria-label={`Déplacer ${name} (flèches haut et bas)`}
-      title="Glisser pour déplacer"
+      aria-label={text(language, `Déplacer ${name} (flèches haut et bas)`, `Move ${name} (up and down arrows)`)}
+      title={text(language, 'Glisser pour déplacer', 'Drag to move')}
       onPointerDown={(event) => controls.start(event)}
       onKeyDown={(event) => {
         if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {

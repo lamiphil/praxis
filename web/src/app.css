@@ -543,6 +543,28 @@ button.set-row:active:not(:disabled), a.set-row:active { transform: none; backgr
 .set-tag { padding: 2px 8px; color: var(--accent-ink); font-size: .74rem; font-weight: 650; background: var(--accent-soft); border-radius: 999px; }
 .set-logout { margin-top: 26px; }
 .set-logout .set-row-name { color: var(--danger); text-align: center; }
+.language-selector {
+  padding: 4px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  background: var(--surface-2);
+}
+.language-selector > * + * { border-top: 0; }
+.language-selector button {
+  min-height: 44px;
+  color: var(--muted);
+  font-size: .9rem;
+  font-weight: 650;
+  background: transparent;
+  border-radius: calc(var(--radius-lg) - 4px);
+}
+.language-selector button[aria-pressed="true"] {
+  color: var(--text);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+}
+.settings-version { margin: 28px 4px 0; color: var(--muted); font-size: .76rem; text-align: center; }
 
 .set-link {
   display: block;

@@ -3,6 +3,7 @@ import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { request, type Category } from './api';
 import { useResource } from './hooks';
 import { EASE_OUT } from './ui';
+import { text, useLanguage } from './i18n';
 
 export const COLORS: { key: string; label: string }[] = [
   { key: 'green', label: 'Sauge' },
@@ -17,6 +18,7 @@ export const COLORS: { key: string; label: string }[] = [
 ];
 
 const EMOJIS = ['🌿', '💪', '🫂', '🧠', '💼', '📚', '🎨', '🧘', '❤️', '🎮', '🍷', '😴'];
+const ENGLISH_COLORS: Record<string, string> = { green: 'Sage', teal: 'Mint', blue: 'Blue', violet: 'Lavender', pink: 'Pink', red: 'Brick', orange: 'Apricot', yellow: 'Honey', gray: 'Gray' };
 
 export type CategoriesData = { categories: Category[]; colors: string[] };
 
@@ -56,6 +58,7 @@ export function nextColor(categories: Category[]) {
 export function CategoryFields({ value, onChange, onEnter, autoFocus }: {
   value: Draft; onChange: (d: Draft) => void; onEnter?: () => void; autoFocus?: boolean;
 }) {
+  const { language } = useLanguage();
   const enter = (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'Enter') { e.preventDefault(); onEnter?.(); }
   };
@@ -78,24 +81,24 @@ export function CategoryFields({ value, onChange, onEnter, autoFocus }: {
           onKeyDown={enter}
           maxLength={40}
           placeholder="ex. Lifestyle"
-          aria-label="Nom de la catégorie"
+          aria-label={text(language, 'Nom de la catégorie', 'Category name')}
           autoFocus={autoFocus}
         />
       </div>
-      <div className="cat-emojis" role="group" aria-label="Emoji suggérés">
+      <div className="cat-emojis" role="group" aria-label={text(language, 'Emoji suggérés', 'Suggested emoji')}>
         {EMOJIS.map((e) => (
           <button key={e} type="button" aria-pressed={value.emoji === e} onClick={() => onChange({ ...value, emoji: value.emoji === e ? '' : e })}>{e}</button>
         ))}
       </div>
-      <div className="cat-colors" role="radiogroup" aria-label="Couleur">
+      <div className="cat-colors" role="radiogroup" aria-label={text(language, 'Couleur', 'Color')}>
         {COLORS.map((c) => (
           <button
             key={c.key}
             type="button"
             role="radio"
             aria-checked={value.color === c.key}
-            aria-label={c.label}
-            title={c.label}
+            aria-label={language === 'en' ? ENGLISH_COLORS[c.key] : c.label}
+            title={language === 'en' ? ENGLISH_COLORS[c.key] : c.label}
             data-color={c.key}
             onClick={() => onChange({ ...value, color: c.key })}
           />
@@ -108,6 +111,7 @@ export function CategoryFields({ value, onChange, onEnter, autoFocus }: {
 // One tap to file an item; "+" creates a category in place and selects it.
 // Posts as the hidden field category_id of the surrounding form.
 export function CategoryPicker({ initial }: { initial: number | null }) {
+  const { language } = useLanguage();
   const { data, reload } = useCategories();
   const [selected, setSelected] = useState(initial == null ? '' : String(initial));
   const [creating, setCreating] = useState<Draft | null>(null);
@@ -118,7 +122,7 @@ export function CategoryPicker({ initial }: { initial: number | null }) {
 
   const create = async () => {
     if (!creating || busy) return;
-    if (!creating.name.trim()) { setError('Donne-lui un nom.'); return; }
+    if (!creating.name.trim()) { setError(text(language, 'Donne-lui un nom.', 'Give it a name.')); return; }
     setBusy(true);
     setError('');
     try {
@@ -136,10 +140,10 @@ export function CategoryPicker({ initial }: { initial: number | null }) {
 
   return (
     <div className="sf-field wide cat-picker">
-      <span id="cat-picker-label">Catégorie</span>
+      <span id="cat-picker-label">{text(language, 'Catégorie', 'Category')}</span>
       <input type="hidden" name="category_id" value={selected} />
       <div className="sf-chips" role="radiogroup" aria-labelledby="cat-picker-label">
-        <button type="button" role="radio" aria-checked={selected === ''} onClick={() => setSelected('')}>Aucune</button>
+        <button type="button" role="radio" aria-checked={selected === ''} onClick={() => setSelected('')}>{text(language, 'Aucune', 'None')}</button>
         {categories.map((c) => (
           <button key={c.id} type="button" role="radio" aria-checked={selected === String(c.id)} data-color={c.color} className="cat-chip" onClick={() => setSelected(String(c.id))}>
             <CatBadge c={c} small />{c.name}
@@ -147,7 +151,7 @@ export function CategoryPicker({ initial }: { initial: number | null }) {
         ))}
         {!creating && (
           <button type="button" className="cat-new" onClick={() => setCreating({ name: '', emoji: '', color: nextColor(categories) })}>
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6v12M6 12h12" /></svg>Nouvelle
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6v12M6 12h12" /></svg>{text(language, 'Nouvelle', 'New')}
           </button>
         )}
       </div>
@@ -164,8 +168,8 @@ export function CategoryPicker({ initial }: { initial: number | null }) {
               <CategoryFields value={creating} onChange={setCreating} onEnter={create} autoFocus />
               {error && <p className="sf-error" role="alert">{error}</p>}
               <div className="cat-create-actions">
-                <button type="button" className="sf-secondary" onClick={() => { setCreating(null); setError(''); }}>Annuler</button>
-                <button type="button" className="primary-action" onClick={create} disabled={busy}>Créer</button>
+                <button type="button" className="sf-secondary" onClick={() => { setCreating(null); setError(''); }}>{text(language, 'Annuler', 'Cancel')}</button>
+                <button type="button" className="primary-action" onClick={create} disabled={busy}>{text(language, 'Créer', 'Create')}</button>
               </div>
             </div>
           </motion.div>

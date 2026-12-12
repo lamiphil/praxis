@@ -1,7 +1,7 @@
 self.addEventListener('push', (event) => {
   const payload = event.data?.json() || {};
   event.waitUntil(self.registration.showNotification(payload.title || 'Praxis', {
-    body: payload.body || 'Il reste des mesures à enregistrer.',
+    body: payload.body || 'Measurements remain to be recorded. / Il reste des mesures à enregistrer.',
     tag: 'praxis-daily-reminder',
     data: { url: payload.url || '/day' },
   }));

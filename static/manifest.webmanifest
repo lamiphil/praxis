@@ -1,7 +1,7 @@
 {
   "name": "Praxis",
   "short_name": "Praxis",
-  "description": "Suivi quotidien des habitudes, du sommeil et du café.",
+  "description": "Daily habit tracking / Suivi quotidien des habitudes.",
   "start_url": "/day",
   "scope": "/",
   "display": "standalone",

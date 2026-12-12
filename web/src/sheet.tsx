@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { Drawer } from '@base-ui/react/drawer';
 import { postForm } from './api';
+import { text, useLanguage } from './i18n';
 import { BackLink, Chevron } from './chrome';
 import { SortableList } from './forms';
 
@@ -74,6 +75,7 @@ export function Field({ label, children, wide }: { label: string; children: Reac
 }
 
 export function More({ children, open }: { children: ReactNode; open?: boolean }) {
+  const { language } = useLanguage();
   // The drawer's swipe handler captures the pointer on anything that is not a
   // button, so a mouse click never reached the <summary>. role="button" puts it
   // on the drawer's ignore list. Closed fields are still submitted.
@@ -84,7 +86,7 @@ export function More({ children, open }: { children: ReactNode; open?: boolean }
         role="button"
         aria-expanded={shown}
         onClick={(event) => { event.preventDefault(); setShown((v) => !v); }}
-      >Plus d’options<Chevron /></summary>
+      >{text(language, 'Plus d’options', 'More options')}<Chevron /></summary>
       <div className="sf-grid">{children}</div>
     </details>
   );
@@ -103,6 +105,7 @@ export function Actions({ children }: { children: ReactNode }) {
 export function DangerDelete({ action, name, valueCount, blockedBy, children }: {
   action: string; name: string; valueCount: number; blockedBy?: string | null; children: ReactNode;
 }) {
+  const { language } = useLanguage();
   const [confirming, setConfirming] = useState(false);
   const [ready, setReady] = useState(false);
   useEffect(() => {
@@ -114,22 +117,22 @@ export function DangerDelete({ action, name, valueCount, blockedBy, children }: 
     return (<>
       <div className="sf-actions">{children}</div>
       <button type="button" className="sf-danger-trigger" onClick={() => setConfirming(true)}>
-        Supprimer définitivement
+        {text(language, 'Supprimer définitivement', 'Delete permanently')}
       </button>
     </>);
   }
   const impact = valueCount === 0
-    ? 'Aucune donnée enregistrée.'
-    : `${valueCount} jour${valueCount > 1 ? 's' : ''} enregistré${valueCount > 1 ? 's' : ''} seront effacés.`;
+    ? text(language, 'Aucune donnée enregistrée.', 'No saved data.')
+    : text(language, `${valueCount} jour${valueCount > 1 ? 's' : ''} enregistré${valueCount > 1 ? 's' : ''} seront effacés.`, `${valueCount} saved day${valueCount > 1 ? 's' : ''} will be deleted.`);
   return (
-    <div className="sf-confirm" role="group" aria-label={`Supprimer ${name}`}>
-      <p className="sf-confirm-name">Supprimer « {name} » définitivement ?</p>
+    <div className="sf-confirm" role="group" aria-label={`${text(language, 'Supprimer', 'Delete')} ${name}`}>
+      <p className="sf-confirm-name">{text(language, `Supprimer « ${name} » définitivement ?`, `Delete “${name}” permanently?`)}</p>
       <p className="sf-confirm-impact">{impact}</p>
       {blockedBy
-        ? <p className="sf-confirm-warn">L’habitude « {blockedBy} » la coche : délie-la avant de supprimer.</p>
-        : <p className="sf-confirm-warn">Action irréversible. Les sauvegardes R2 et l’export CSV restent disponibles.</p>}
+        ? <p className="sf-confirm-warn">{text(language, `L’habitude « ${blockedBy} » la coche : délie-la avant de supprimer.`, `The habit “${blockedBy}” checks it: unlink it before deleting.`)}</p>
+        : <p className="sf-confirm-warn">{text(language, 'Action irréversible. Les sauvegardes R2 et l’export CSV restent disponibles.', 'This action cannot be undone. R2 backups and CSV export remain available.')}</p>}
       <div className="sf-confirm-actions">
-        <button type="button" className="sf-secondary" onClick={() => setConfirming(false)}>Annuler</button>
+        <button type="button" className="sf-secondary" onClick={() => setConfirming(false)}>{text(language, 'Annuler', 'Cancel')}</button>
         <button
           type="submit"
           className="sf-danger"
@@ -138,7 +141,7 @@ export function DangerDelete({ action, name, valueCount, blockedBy, children }: 
           disabled={!ready || !!blockedBy}
           aria-disabled={!ready || !!blockedBy}
         >
-          Supprimer définitivement
+          {text(language, 'Supprimer définitivement', 'Delete permanently')}
         </button>
       </div>
     </div>
@@ -154,6 +157,7 @@ export function ManagedList<T extends Item>({ title, addLabel, items, archived, 
   meta: (item: T) => ReactNode; onOpen: (item: T) => void; onAdd: () => void;
   reorderEndpoint: string; reload: () => unknown; footer?: ReactNode;
 }) {
+  const { language } = useLanguage();
   const [sorting, setSorting] = useState(false);
   const row = (item: T) => (
     <button key={item.id} type="button" className="set-row" onClick={() => onOpen(item)}>
@@ -174,7 +178,7 @@ export function ManagedList<T extends Item>({ title, addLabel, items, archived, 
         )}
       </div>
 
-      {items.length === 0 && <p className="set-empty">Rien pour le moment. Touche + pour commencer.</p>}
+      {items.length === 0 && <p className="set-empty">{text(language, 'Rien pour le moment. Touche + pour commencer.', 'Nothing yet. Tap + to get started.')}</p>}
       {sorting ? (
         <SortableList items={items} tail={archived.map((item) => item.id)} endpoint={reorderEndpoint} onSaved={reload}>
           {(item, handle) => (
@@ -188,13 +192,13 @@ export function ManagedList<T extends Item>({ title, addLabel, items, archived, 
 
       {items.length > 1 && (
         <button type="button" className="set-link" onClick={() => setSorting(!sorting)}>
-          {sorting ? 'Terminé' : 'Réorganiser'}
+          {sorting ? text(language, 'Terminé', 'Done') : text(language, 'Réorganiser', 'Reorder')}
         </button>
       )}
 
       {!sorting && archived.length > 0 && (
         <details className="set-archived">
-          <summary>Archivées · {archived.length}<Chevron /></summary>
+          <summary>{text(language, 'Archivées', 'Archived')} · {archived.length}<Chevron /></summary>
           <div className="px-list">{archived.map(row)}</div>
         </details>
       )}
@@ -254,6 +258,6 @@ export function EyeOff() {
   );
 }
 
-export const HIDDEN_HINT = (on: boolean) => (on
-  ? 'Sous « Masqués ». Compte toujours.'
-  : 'Visible directement dans la Journée.');
+export const HIDDEN_HINT = (on: boolean) => (document.documentElement.lang === 'en'
+  ? (on ? 'Under “Hidden”. Still counted.' : 'Visible directly on Day.')
+  : (on ? 'Sous « Masqués ». Compte toujours.' : 'Visible directement dans la Journée.'));

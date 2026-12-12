@@ -4,6 +4,7 @@ import { Link, PageState } from '../chrome';
 import { useArrowKeys, useFinePointer, useQuery, useResource, useTitle } from '../hooks';
 import { navigate, useLocation } from '../router';
 import { EASE_OUT } from '../ui';
+import { text, useLanguage } from '../i18n';
 
 type Cell = { label?: string; day: number; date: string; status: string; future: boolean; today: boolean; score: number };
 
@@ -11,10 +12,9 @@ type Cell = { label?: string; day: number; date: string; status: string; future:
 const scoreStep = (score: number) => (score < 0 ? undefined : String(Math.min(4, Math.floor(score / 25))));
 type Month = { month: string; monthLabel: string; previous: string; next: string; canGoNext: boolean; cells: Cell[] };
 
-const WEEKDAYS = ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim'];
-
 export function CalendarPage() {
-  useTitle('Calendrier');
+  const { language } = useLanguage();
+  useTitle(text(language, 'Calendrier', 'Calendar'));
   const month = useQuery(useLocation()).get('month') ?? '';
   const { data, error } = useResource<Month>(`/api/calendar${month ? `?month=${encodeURIComponent(month)}` : ''}`);
   const reduce = useReducedMotion();
@@ -40,15 +40,15 @@ export function CalendarPage() {
   return (
     <main id="main" className="page narrow">
       <header className="month-header">
-        <Link className="icon-button" href={`/calendar?month=${data.previous}`} aria-label="Mois précédent">
+        <Link className="icon-button" href={`/calendar?month=${data.previous}`} aria-label={text(language, 'Mois précédent', 'Previous month')}>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6" /></svg>
         </Link>
         <div>
-          <p className="eyebrow">Historique</p>
+          <p className="eyebrow">{text(language, 'Historique', 'History')}</p>
           <h1>{data.monthLabel}</h1>
         </div>
         {data.canGoNext ? (
-          <Link className="icon-button" href={`/calendar?month=${data.next}`} aria-label="Mois suivant">
+          <Link className="icon-button" href={`/calendar?month=${data.next}`} aria-label={text(language, 'Mois suivant', 'Next month')}>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6" /></svg>
           </Link>
         ) : <span className="icon-button is-disabled" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m9 18 6-6-6-6" /></svg></span>}
@@ -69,7 +69,7 @@ export function CalendarPage() {
           dragElastic={0.18}
           onDragEnd={onDragEnd}
         >
-          {WEEKDAYS.map((day) => <span key={day} className="weekday" aria-hidden="true">{day}</span>)}
+          {(language === 'fr' ? ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim'] : ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']).map((day) => <span key={day} className="weekday" aria-hidden="true">{day}</span>)}
           {data.cells.map((cell, index) => {
             if (!cell.date) return <span key={`blank-${index}`} className="calendar-day blank" aria-hidden="true" />;
             if (cell.future) {
@@ -91,9 +91,9 @@ export function CalendarPage() {
         </motion.div>
       </AnimatePresence>
       <div className="legend" aria-hidden="true">
-        <span className="legend-scale"><i className="swatch" data-score="1" /><i className="swatch" data-score="2" /><i className="swatch" data-score="4" /> Objectifs du jour</span>
-        <span><i className="swatch partial" /> Échelles incomplètes</span>
-        <span><i className="swatch" /> Non enregistrée</span>
+        <span className="legend-scale"><i className="swatch" data-score="1" /><i className="swatch" data-score="2" /><i className="swatch" data-score="4" /> {text(language, 'Objectifs du jour', 'Daily goals')}</span>
+        <span><i className="swatch partial" /> {text(language, 'Échelles incomplètes', 'Incomplete scales')}</span>
+        <span><i className="swatch" /> {text(language, 'Non enregistrée', 'Not saved')}</span>
       </div>
     </main>
   );

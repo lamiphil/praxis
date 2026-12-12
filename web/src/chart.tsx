@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import type { Language } from './i18n';
 
 // Port of static/trends.js: same axis, goal band, bars for integer counts and
 // broken lines for gaps. Drawn at the container's pixel width so labels keep
@@ -31,10 +32,13 @@ function axis(s: Series) {
   return { low, top, ticks };
 }
 
-const MONTHS = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
-export const shortDate = (iso: string) => `${Number(iso.slice(8))} ${MONTHS[Number(iso.slice(5, 7)) - 1]}`;
+const MONTHS = {
+  fr: ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'],
+  en: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'],
+};
+export const shortDate = (iso: string, language: Language) => `${Number(iso.slice(8))} ${MONTHS[language][Number(iso.slice(5, 7)) - 1]}`;
 
-export function Chart({ series, dates, label }: { series: Series; dates: string[]; label: string }) {
+export function Chart({ series, dates, label, language }: { series: Series; dates: string[]; label: string; language: Language }) {
   const ref = useRef<HTMLDivElement>(null);
   const [measured, setMeasured] = useState(0);
   useLayoutEffect(() => {
@@ -102,7 +106,7 @@ export function Chart({ series, dates, label }: { series: Series; dates: string[
         {dates.map((date, i) => {
           const last = i === count - 1;
           if (!last && ((count - 1 - i) % every !== 0 || count - 1 - i < every)) return null;
-          return <text key={date} x={x(i)} y={height - 10} textAnchor={last ? 'end' : 'middle'} className="chart-label">{shortDate(date)}</text>;
+          return <text key={date} x={x(i)} y={height - 10} textAnchor={last ? 'end' : 'middle'} className="chart-label">{shortDate(date, language)}</text>;
         })}
         {marks}
       </svg>

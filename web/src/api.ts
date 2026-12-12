@@ -28,11 +28,11 @@ export async function request(path: string, init?: RequestInit): Promise<Respons
   const response = await fetch(path, { credentials: 'same-origin', ...init });
   if (response.status === 401) {
     location.href = '/login';
-    throw new Error('Session expirée');
+    throw new Error(document.documentElement.lang === 'en' ? 'Session expired' : 'Session expirée');
   }
   if (!response.ok) {
     const body = await response.json().catch(() => null);
-    throw new Error(body?.error ?? `Erreur ${response.status}`);
+    throw new Error(body?.error ?? `${document.documentElement.lang === 'en' ? 'Error' : 'Erreur'} ${response.status}`);
   }
   return response;
 }

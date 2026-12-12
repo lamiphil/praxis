@@ -5,6 +5,7 @@ import { Field, HIDDEN_HINT, ManagedList, More, Sheet, SheetForm, SwitchField } 
 import { HiddenMeta } from './Measurements';
 import { MeasureActions, type MeasurementView } from './Measurements';
 import { CategoryPicker } from '../categories';
+import { text, useLanguage } from '../i18n';
 
 const PRESETS = [
   { label: 'Fibonacci', values: '1, 2, 3, 5, 8, 13' },
@@ -20,6 +21,7 @@ const valuesLabel = (m: MeasurementView) =>
   PRESETS.find((p) => p.values === normalize(m.scaleList))?.label ?? parse(m.scaleList).join(' · ');
 
 function ScaleForm({ m, isNew, onSaved }: { m: MeasurementView; isNew: boolean; onSaved: () => unknown }) {
+  const { language } = useLanguage();
   const initial = isNew ? PRESETS[0].values : normalize(m.scaleList);
   const [values, setValues] = useState(initial);
   const [custom, setCustom] = useState(!PRESETS.some((p) => p.values === initial));
@@ -31,35 +33,35 @@ function ScaleForm({ m, isNew, onSaved }: { m: MeasurementView; isNew: boolean; 
     </select>
   );
   return (
-    <SheetForm action="/api/scales" onSaved={onSaved} label={isNew ? 'Nouvelle échelle' : m.name}>
+    <SheetForm action="/api/scales" onSaved={onSaved} label={isNew ? text(language, 'Nouvelle échelle', 'New scale') : m.name}>
       {!isNew && <input type="hidden" name="id" value={m.id} />}
       {m.archived && <input type="hidden" name="archived" value="on" />}
       <input type="hidden" name="scale_values" value={values} />
       <div className="sf-grid">
-        <Field label="Nom" wide><input name="name" defaultValue={m.name} required maxLength={80} placeholder="ex. Productivité" /></Field>
+        <Field label={text(language, 'Nom', 'Name')} wide><input name="name" defaultValue={m.name} required maxLength={80} placeholder="ex. Productivité" /></Field>
         <CategoryPicker initial={m.categoryId} />
       </div>
       <fieldset className="sf-field wide sf-values">
-        <legend>Valeurs</legend>
+        <legend>{text(language, 'Valeurs', 'Values')}</legend>
         <div className="sf-chips">
           {PRESETS.map((p) => (
             <button key={p.label} type="button" aria-pressed={!custom && values === p.values} onClick={() => { setCustom(false); setValues(p.values); }}>{p.label}</button>
           ))}
-          <button type="button" aria-pressed={custom} onClick={() => setCustom(true)}>Personnalisée</button>
+          <button type="button" aria-pressed={custom} onClick={() => setCustom(true)}>{text(language, 'Personnalisée', 'Custom')}</button>
         </div>
         {custom && (
-          <input value={values} onChange={(e) => setValues(e.target.value)} inputMode="decimal" placeholder="ex. 1, 2, 3" aria-label="Valeurs séparées par des virgules" maxLength={200} />
+          <input value={values} onChange={(e) => setValues(e.target.value)} inputMode="decimal" placeholder="ex. 1, 2, 3" aria-label={text(language, 'Valeurs séparées par des virgules', 'Comma-separated values')} maxLength={200} />
         )}
-        <div className="sf-preview" aria-label="Aperçu">
-          {list.length > 0 ? list.map((v, i) => <span key={`${v}-${i}`}>{v}</span>) : <em>Sépare les valeurs par des virgules</em>}
+        <div className="sf-preview" aria-label={text(language, 'Aperçu', 'Preview')}>
+          {list.length > 0 ? list.map((v, i) => <span key={`${v}-${i}`}>{v}</span>) : <em>{text(language, 'Sépare les valeurs par des virgules', 'Separate values with commas')}</em>}
         </div>
       </fieldset>
       <More>
-        <SwitchField name="hidden" label="Masquer dans la Journée" initial={m.hidden} hint={HIDDEN_HINT} />
-        <Field label="Objectif min.">{choice('target_min', m.targetMin, 'Aucun')}</Field>
-        <Field label="Objectif max.">{choice('target_max', m.targetMax, 'Aucun')}</Field>
-        <Field label="Par défaut" wide>{choice('default_value', m.defaultValue, 'Aucune')}</Field>
-        <Field label="Aide" wide><input name="hint" defaultValue={m.hint} maxLength={200} placeholder="ex. 1 = mauvais, 13 = excellent" /></Field>
+        <SwitchField name="hidden" label={text(language, 'Masquer dans la Journée', 'Hide on Day')} initial={m.hidden} hint={HIDDEN_HINT} />
+        <Field label={text(language, 'Objectif min.', 'Minimum goal')}>{choice('target_min', m.targetMin, text(language, 'Aucun', 'None'))}</Field>
+        <Field label={text(language, 'Objectif max.', 'Maximum goal')}>{choice('target_max', m.targetMax, text(language, 'Aucun', 'None'))}</Field>
+        <Field label={text(language, 'Par défaut', 'Default')} wide>{choice('default_value', m.defaultValue, text(language, 'Aucune', 'None'))}</Field>
+        <Field label={text(language, 'Aide', 'Help')} wide><input name="hint" defaultValue={m.hint} maxLength={200} placeholder="ex. 1 = mauvais, 13 = excellent" /></Field>
       </More>
       <MeasureActions m={m} deleteAction="/api/scales/delete" purgeAction="/api/scales/purge" isNew={isNew} />
     </SheetForm>
@@ -67,7 +69,8 @@ function ScaleForm({ m, isNew, onSaved }: { m: MeasurementView; isNew: boolean; 
 }
 
 export function ScalesPage() {
-  useTitle('Échelles');
+  const { language } = useLanguage();
+  useTitle(text(language, 'Échelles', 'Scales'));
   const { data, error, reload } = useResource<{ scales: MeasurementView[]; new: MeasurementView }>('/api/scales');
   const [open, setOpen] = useState<{ m: MeasurementView; isNew: boolean } | null>(null);
   if (!data) return <PageState error={error} narrow={false} />;
@@ -75,8 +78,8 @@ export function ScalesPage() {
   return (
     <>
       <ManagedList
-        title="Échelles"
-        addLabel="Ajouter une échelle"
+        title={text(language, 'Échelles', 'Scales')}
+        addLabel={text(language, 'Ajouter une échelle', 'Add scale')}
         items={data.scales.filter((m) => !m.archived)}
         archived={data.scales.filter((m) => m.archived)}
         meta={(m) => <HiddenMeta m={m}>{valuesLabel(m)}</HiddenMeta>}
@@ -85,7 +88,7 @@ export function ScalesPage() {
         reorderEndpoint="/api/scales/reorder"
         reload={reload}
       />
-      <Sheet item={open} onClose={() => setOpen(null)} title={(o) => (o.isNew ? 'Nouvelle échelle' : o.m.name)} form>
+      <Sheet item={open} onClose={() => setOpen(null)} title={(o) => (o.isNew ? text(language, 'Nouvelle échelle', 'New scale') : o.m.name)} form>
         {(o) => <ScaleForm key={o.isNew ? 'new' : o.m.id} m={o.m} isNew={o.isNew} onSaved={saved} />}
       </Sheet>
     </>

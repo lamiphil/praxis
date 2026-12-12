@@ -10,11 +10,13 @@ import { ValueEntry } from '../entry';
 import { useArrowKeys, useFinePointer } from '../hooks';
 import { EASE_OUT, Minus, Plus, Segments } from '../ui';
 import { stateOf, stepValue } from '../measure';
+import { text, useLanguage } from '../i18n';
 
 type SaveState = 'saved' | 'empty' | 'dirty' | 'saving' | 'error';
 
 
 export function DayPage() {
+  const { language } = useLanguage();
   const [day, setDay] = useState<Day | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [direction, setDirection] = useState(0);
@@ -42,11 +44,11 @@ export function DayPage() {
       setDraft(d);
       setSave(next.saved ? 'saved' : 'empty');
       setError('');
-      document.title = `${next.label} · Praxis`;
+      document.title = `${text(language, 'Journée', 'Day')} · Praxis`;
     } catch (e) {
       if (id === request.current) setError(e instanceof Error ? e.message : String(e));
     }
-  }, []);
+  }, [language]);
 
   const runSave = useCallback(async () => {
     timer.current = null;
@@ -168,9 +170,9 @@ export function DayPage() {
           </span>
         </button>
         <div className="px-stepper">
-          <button type="button" aria-label={`Diminuer ${m.name}`} onClick={() => setValue(stepValue(m, value, -1))}><Minus /></button>
+          <button type="button" aria-label={`${text(language, 'Diminuer', 'Decrease')} ${m.name}`} onClick={() => setValue(stepValue(m, value, -1))}><Minus /></button>
           <ValueEntry m={m} value={value} onChange={setValue} />
-          <button type="button" aria-label={`Augmenter ${m.name}`} onClick={() => setValue(stepValue(m, value, 1))}><Plus /></button>
+          <button type="button" aria-label={`${text(language, 'Augmenter', 'Increase')} ${m.name}`} onClick={() => setValue(stepValue(m, value, 1))}><Plus /></button>
         </div>
       </div>
     );
@@ -216,8 +218,8 @@ export function DayPage() {
           >
             <section className="px-section" aria-labelledby="px-habits">
               <div className="px-section-head">
-                <h2 id="px-habits">Habitudes</h2>
-                {daily.length > 0 && <p className="px-count">{doneCount} sur {daily.length}</p>}
+                <h2 id="px-habits">{text(language, 'Habitudes', 'Habits')}</h2>
+                {daily.length > 0 && <p className="px-count">{doneCount} {text(language, 'sur', 'of')} {daily.length}</p>}
               </div>
               {daily.length > 0 && (
                 <div className="px-progress" aria-hidden="true">
@@ -229,7 +231,7 @@ export function DayPage() {
                   />
                 </div>
               )}
-              {goals.length === 0 && <div className="px-list"><p className="px-empty">Aucune habitude active pour cette date.</p></div>}
+              {goals.length === 0 && <div className="px-list"><p className="px-empty">{text(language, 'Aucune habitude active pour cette date.', 'No active habit for this date.')}</p></div>}
               <Groups name="habits" groups={goalGroups} count={(items) => {
                 const d = items.filter((h) => h.period === 'day');
                 return d.length > 0 ? `${d.filter((h) => draft.done.has(h.id)).length}/${d.length}` : '';
@@ -249,8 +251,8 @@ export function DayPage() {
             {suivis.length > 0 && (
               <section className="px-section px-suivis" aria-labelledby="px-suivis">
                 <div className="px-section-head">
-                  <h2 id="px-suivis">Suivis</h2>
-                  <p className="px-count">Hors score</p>
+                  <h2 id="px-suivis">{text(language, 'Suivis', 'Tracking')}</h2>
+                  <p className="px-count">{text(language, 'Hors score', 'Not scored')}</p>
                 </div>
                 {shown(suivis).length > 0 && (
                   <div className="px-list">
@@ -266,8 +268,8 @@ export function DayPage() {
             {measures.length > 0 && (
               <section className="px-section" aria-labelledby="px-measures">
                 <div className="px-section-head">
-                  <h2 id="px-measures">Mesures</h2>
-                  <p className="px-count">{filled} sur {measures.length}</p>
+                  <h2 id="px-measures">{text(language, 'Mesures', 'Measurements')}</h2>
+                  <p className="px-count">{filled} {text(language, 'sur', 'of')} {measures.length}</p>
                 </div>
                 <Groups name="measures" groups={measureGroups} count={(items) => `${items.filter(has).length}/${items.length}`}>
                   {(items) => items.map((m) => measureRow(m))}
@@ -280,8 +282,8 @@ export function DayPage() {
 
             <section className="px-section" aria-labelledby="px-felt">
               <div className="px-section-head">
-                <h2 id="px-felt">Ressenti</h2>
-                <p className="px-count">{felt} sur {scales.length}</p>
+                <h2 id="px-felt">{text(language, 'Ressenti', 'Feelings')}</h2>
+                <p className="px-count">{felt} {text(language, 'sur', 'of')} {scales.length}</p>
               </div>
               {shown(scales).length > 0 && <div className="px-list">{shown(scales).map(scaleRow)}</div>}
               <Tucked id="px-tucked-scales" done={tucked(scales).filter(has).length} total={tucked(scales).length} reduce={!!reduce}>
@@ -310,6 +312,7 @@ export function DayPage() {
 function Tucked({ id, done, total, reduce, children }: {
   id: string; done: number; total: number; reduce: boolean; children: ReactNode;
 }) {
+  const { language } = useLanguage();
   const [open, setOpen] = useState(false);
   // Stays fused to the list until the close animation ends.
   const [fused, setFused] = useState(false);
@@ -319,9 +322,9 @@ function Tucked({ id, done, total, reduce, children }: {
     <div className="px-tucked" data-open={open || undefined} data-fused={open || fused || undefined}>
       <button type="button" className="px-tucked-toggle" aria-expanded={open} aria-controls={id} onClick={() => { setFused(true); setOpen(!open); }}>
         <EyeSwap open={open} />
-        <span className="px-tucked-label">Masqués</span>
+        <span className="px-tucked-label">{text(language, 'Masqués', 'Hidden')}</span>
         <span className="px-tucked-count" data-complete={complete || undefined}>
-          {done}/{total}<span className="visually-hidden"> faits</span>
+          {done}/{total}<span className="visually-hidden"> {text(language, 'faits', 'completed')}</span>
         </span>
         <svg className="px-tucked-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
       </button>
@@ -355,6 +358,7 @@ function Tucked({ id, done, total, reduce, children }: {
 function Groups<T>({ name, groups, count, children }: {
   name: string; groups: Group<T>[]; count: (items: T[]) => string; children: (items: T[]) => ReactNode;
 }) {
+  const { language } = useLanguage();
   if (groups.length === 0) return null;
   if (groups.length === 1 && groups[0].category === null) return <div className="px-list">{children(groups[0].items)}</div>;
   return (
@@ -366,7 +370,7 @@ function Groups<T>({ name, groups, count, children }: {
           <div key={category?.id ?? 'none'} className="px-group" data-color={category?.color} role="group" aria-labelledby={id}>
             <div className="px-group-head">
               {category && <CatBadge c={category} small />}
-              <h3 id={id}>{category?.name ?? UNCATEGORIZED}</h3>
+              <h3 id={id}>{category?.name ?? text(language, UNCATEGORIZED, 'Uncategorized')}</h3>
               {tally && <span className="px-group-count">{tally}</span>}
             </div>
             <div className="px-list">{children(items)}</div>
@@ -377,11 +381,10 @@ function Groups<T>({ name, groups, count, children }: {
   );
 }
 
-const PERIOD_SHORT: Record<string, string> = { week: 'sem.', month: 'mois' };
-
 function HabitRow({ h, checked, onToggle, badge, reduce }: {
   h: Habit; checked: boolean; onToggle: () => void; badge?: Category | null; reduce: boolean;
 }) {
+  const { language } = useLanguage();
   const periodic = !h.suivi && h.period !== 'day';
   const progress = h.periodDone + (checked ? 1 : 0);
   const reached = progress >= h.target;
@@ -410,8 +413,8 @@ function HabitRow({ h, checked, onToggle, badge, reduce }: {
       </span>
       {periodic && (
         <span className="px-period" data-reached={reached || undefined}>
-          <span className="visually-hidden">{h.period === 'week' ? 'Cette semaine' : 'Ce mois'} : </span>
-          {progress}/{h.target}{reached ? ' ✓' : ` ${PERIOD_SHORT[h.period]}`}
+          <span className="visually-hidden">{h.period === 'week' ? text(language, 'Cette semaine', 'This week') : text(language, 'Ce mois', 'This month')} : </span>
+          {progress}/{h.target}{reached ? ' ✓' : ` ${h.period === 'week' ? text(language, 'sem.', 'wk') : text(language, 'mois', 'mo')}`}
         </span>
       )}
     </label>
@@ -419,7 +422,8 @@ function HabitRow({ h, checked, onToggle, badge, reduce }: {
 }
 
 function Header({ day, save, onRetry, onPick }: { day: Day; save: SaveState; onRetry: () => void; onPick: (date: string) => void }) {
-  const text = { saved: 'Enregistrée', empty: 'À compléter', dirty: 'Modifiée', saving: 'Enregistrement…', error: 'Non enregistrée · ' }[save];
+  const { language } = useLanguage();
+  const status = { saved: text(language, 'Enregistrée', 'Saved'), empty: text(language, 'À compléter', 'To complete'), dirty: text(language, 'Modifiée', 'Changed'), saving: text(language, 'Enregistrement…', 'Saving…'), error: text(language, 'Non enregistrée · ', 'Not saved · ') }[save];
   return (
     <header className="px-head">
       <div className="px-head-row">
@@ -428,7 +432,7 @@ function Header({ day, save, onRetry, onPick }: { day: Day; save: SaveState; onR
           <h1 className="px-title">{day.label}</h1>
           <input
             className="px-date-input"
-            aria-label="Choisir une autre date"
+            aria-label={text(language, 'Choisir une autre date', 'Choose another date')}
             type="date"
             value={day.date}
             max={day.today}
@@ -438,10 +442,10 @@ function Header({ day, save, onRetry, onPick }: { day: Day; save: SaveState; onR
         </div>
         <p className="px-status" data-status={save} role="status" aria-live="polite">
           <span className="px-status-dot" aria-hidden="true" />
-          <span>{text}{save === 'error' && <button type="button" onClick={onRetry}>Réessayer</button>}</span>
+          <span>{status}{save === 'error' && <button type="button" onClick={onRetry}>{text(language, 'Réessayer', 'Try again')}</button>}</span>
         </p>
       </div>
-      <nav className="px-week" aria-label="Semaine">
+      <nav className="px-week" aria-label={text(language, 'Semaine', 'Week')}>
         {day.week.map((w) => (
           <button
             key={w.date}
@@ -466,6 +470,7 @@ function Header({ day, save, onRetry, onPick }: { day: Day; save: SaveState; onR
 
 // Numbers get big −/+ buttons and a field to type the value.
 function MeasureSheetBody({ m, value, onChange }: { m: Measurement; value: string; onChange: (v: string) => void }) {
+  const { language } = useLanguage();
   return (
     <>
       {m.targetLabel && <p className="px-sheet-target">{m.targetLabel}</p>}
@@ -474,12 +479,12 @@ function MeasureSheetBody({ m, value, onChange }: { m: Measurement; value: strin
         {m.unit && <span className="px-sheet-unit">{m.unit}</span>}
       </div>
       <div className="px-sheet-stepper">
-        <button type="button" aria-label={`Diminuer ${m.name}`} onClick={() => onChange(stepValue(m, value, -1))}><Minus /></button>
-        <button type="button" aria-label={`Augmenter ${m.name}`} onClick={() => onChange(stepValue(m, value, 1))}><Plus /></button>
+        <button type="button" aria-label={`${text(language, 'Diminuer', 'Decrease')} ${m.name}`} onClick={() => onChange(stepValue(m, value, -1))}><Minus /></button>
+        <button type="button" aria-label={`${text(language, 'Augmenter', 'Increase')} ${m.name}`} onClick={() => onChange(stepValue(m, value, 1))}><Plus /></button>
       </div>
       {m.hint && <Drawer.Description className="px-sheet-hint">{m.hint}</Drawer.Description>}
       <div className="px-sheet-actions">
-        <button type="button" className="px-sheet-clear" onClick={() => onChange('')}>Effacer</button>
+        <button type="button" className="px-sheet-clear" onClick={() => onChange('')}>{text(language, 'Effacer', 'Clear')}</button>
         <Drawer.Close className="primary-action">OK</Drawer.Close>
       </div>
     </>

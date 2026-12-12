@@ -4,6 +4,7 @@ import { useQuery, useResource, useTitle } from '../hooks';
 import { navigate, useLocation } from '../router';
 import { CatBadge, useCategories } from '../categories';
 import type { Category } from '../api';
+import { text, useLanguage } from '../i18n';
 
 type Summary = { key: string; name: string; average: string; days: number; targetLabel: string; archived: boolean; archivedOn: string };
 type Goal = {
@@ -18,7 +19,8 @@ type Trends = {
 };
 
 export function TrendsPage() {
-  useTitle('Tendances');
+  const { language } = useLanguage();
+  useTitle(text(language, 'Tendances', 'Trends'));
   const query = useQuery(useLocation());
   const range = query.get('range') ?? '';
   const archived = query.get('archived') === '1';
@@ -35,20 +37,20 @@ export function TrendsPage() {
     <section key={s.key} className={`trend-card${s.archived ? ' is-archived' : ''}`} aria-labelledby={`chart-${s.key}-title`}>
       <div className="trend-head">
         <h2 id={`chart-${s.key}-title`}>{s.name}</h2>
-        <strong className="trend-avg" title="Moyenne">{s.average}</strong>
+        <strong className="trend-avg" title={text(language, 'Moyenne', 'Average')}>{s.average}</strong>
       </div>
       <p className="trend-sub">
-        {s.days} j sur {data.range}{goal && ` · ${goal}`}{s.archived && ' · archivée'}
+        {s.days} {text(language, 'j sur', 'days of')} {data.range}{goal && ` · ${goal}`}{s.archived && ` · ${text(language, 'archivée', 'archived')}`}
       </p>
-      <Chart series={series} dates={dates} label={label} />
+      <Chart series={series} dates={dates} label={label} language={language} />
     </section>
   );
 
   return (
     <main id="main" className="set-page trends-page">
       <div className="set-head">
-        <h1>Tendances</h1>
-        <nav className="px-segments trend-range" aria-label="Plage de temps">
+        <h1>{text(language, 'Tendances', 'Trends')}</h1>
+        <nav className="px-segments trend-range" aria-label={text(language, 'Plage de temps', 'Time range')}>
           {data.ranges.map((r) => (
             <Link key={r.days} href={href(r.days, data.showArchived)} aria-current={r.current ? 'page' : undefined}>{r.days} j</Link>
           ))}
@@ -56,10 +58,10 @@ export function TrendsPage() {
       </div>
 
       {empty ? (
-        <p className="set-empty">Rien à afficher pour cette période.</p>
+        <p className="set-empty">{text(language, 'Rien à afficher pour cette période.', 'Nothing to show for this period.')}</p>
       ) : (
         <>
-          <GoalList goals={data.goals} follows={data.follows} range={data.range} categories={categories.data?.categories ?? []} />
+          <GoalList goals={data.goals} follows={data.follows} range={data.range} categories={categories.data?.categories ?? []} language={language} />
           <div className="trend-grid">
           {data.summaries.map((s) => {
             const series = byKey.get(s.key);
@@ -68,13 +70,13 @@ export function TrendsPage() {
           </div>
 
           <details className="data-details">
-            <summary>Valeurs exactes<Chevron /></summary>
+            <summary>{text(language, 'Valeurs exactes', 'Exact values')}<Chevron /></summary>
             <div className="table-scroll">
               <table>
                 <thead>
                   <tr>
-                    <th>Date</th>
-                    {data.data.measurements.map((m) => <th key={m.key}>{m.name}{m.archived && ' (archivée)'}</th>)}
+                    <th>{text(language, 'Date', 'Date')}</th>
+                    {data.data.measurements.map((m) => <th key={m.key}>{m.name}{m.archived && ` (${text(language, 'archivée', 'archived')})`}</th>)}
                   </tr>
                 </thead>
                 <tbody>
@@ -94,7 +96,7 @@ export function TrendsPage() {
         </>
       )}
       <button type="button" className="set-link archived-toggle" aria-pressed={data.showArchived} onClick={() => navigate(href(data.range, !data.showArchived))}>
-        {data.showArchived ? 'Masquer les archivées' : 'Afficher les archivées'}
+        {data.showArchived ? text(language, 'Masquer les archivées', 'Hide archived') : text(language, 'Afficher les archivées', 'Show archived')}
       </button>
     </main>
   );
@@ -110,7 +112,7 @@ function streakText(g: Goal) {
 
 // Per-goal success over the range, judged in each goal's own period, and
 // the current streak in that unit. Suivis only show how often they happened.
-function GoalList({ goals, follows, range, categories }: { goals: Goal[]; follows: Follow[]; range: number; categories: Category[] }) {
+function GoalList({ goals, follows, range, categories, language }: { goals: Goal[]; follows: Follow[]; range: number; categories: Category[]; language: 'fr' | 'en' }) {
   const badge = (id: number | null) => {
     const c = categories.find((x) => x.id === id);
     return c ? <CatBadge c={c} small /> : null;
@@ -121,8 +123,8 @@ function GoalList({ goals, follows, range, categories }: { goals: Goal[]; follow
       {goals.length > 0 && (
         <section className="goal-card" aria-labelledby="goals-title">
           <div className="trend-head">
-            <h2 id="goals-title">Objectifs</h2>
-            <span className="trend-sub">{range} j · série</span>
+            <h2 id="goals-title">{text(language, 'Objectifs', 'Goals')}</h2>
+            <span className="trend-sub">{range} {text(language, 'j · série', 'days · streak')}</span>
           </div>
           <ul className="goal-rows">
             {goals.map((g) => (
@@ -130,12 +132,12 @@ function GoalList({ goals, follows, range, categories }: { goals: Goal[]; follow
                 <span className="goal-name">
                   {badge(g.categoryId)}
                   <span>{g.name}</span>
-                  {g.period !== 'day' && <span className="goal-freq">{g.target}×/{g.period === 'week' ? 'sem.' : 'mois'}</span>}
+                  {g.period !== 'day' && <span className="goal-freq">{g.target}×/{g.period === 'week' ? text(language, 'sem.', 'wk') : text(language, 'mois', 'mo')}</span>}
                 </span>
                 <span className="goal-bar" aria-hidden="true"><span data-rate={g.rate < 0 ? undefined : Math.round(g.rate / 10)} /></span>
                 <span className="goal-rate">
                   {g.rate < 0 ? '—' : `${g.rate} %`}
-                  <span className="visually-hidden">{g.rate < 0 ? ' pas encore jugé' : ` (${g.reached} sur ${g.judged})`}</span>
+                  <span className="visually-hidden">{g.rate < 0 ? text(language, ' pas encore jugé', ' not yet assessed') : ` (${g.reached} ${text(language, 'sur', 'of')} ${g.judged})`}</span>
                 </span>
                 <span className="goal-streak" data-zero={g.streak === 0 || undefined}>
                   {streakText(g)}
@@ -149,15 +151,15 @@ function GoalList({ goals, follows, range, categories }: { goals: Goal[]; follow
       {follows.length > 0 && (
         <section className="goal-card is-follows" aria-labelledby="follows-title">
           <div className="trend-head">
-            <h2 id="follows-title">Suivis</h2>
-            <span className="trend-sub">hors score</span>
+            <h2 id="follows-title">{text(language, 'Suivis', 'Tracking')}</h2>
+            <span className="trend-sub">{text(language, 'hors score', 'not scored')}</span>
           </div>
           <ul className="goal-rows">
             {follows.map((f) => (
               <li key={f.id} className="goal-row">
                 <span className="goal-name">{badge(f.categoryId)}<span>{f.name}</span></span>
-                <span className="goal-rate is-plain">{f.done} j<span className="visually-hidden"> sur {f.saved} jours enregistrés</span></span>
-                <span className="goal-streak is-plain">sur {f.saved}</span>
+                <span className="goal-rate is-plain">{f.done} {text(language, 'j', 'days')}<span className="visually-hidden"> {text(language, 'sur', 'of')} {f.saved} {text(language, 'jours enregistrés', 'saved days')}</span></span>
+                <span className="goal-streak is-plain">{text(language, 'sur', 'of')} {f.saved}</span>
               </li>
             ))}
           </ul>
