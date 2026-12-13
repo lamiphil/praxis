@@ -56,3 +56,4 @@ export function RollingValue({ value, placeholder, label }: { value: string; pla
 
 export const Minus = () => <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12" /></svg>;
 export const Plus = () => <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6v12M6 12h12" /></svg>;
+export const Pencil = () => <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14.5 5.5 4 4M4 20l3.5-.75L19 7.75a1.75 1.75 0 0 0 0-2.5l-.25-.25a1.75 1.75 0 0 0-2.5 0L4.75 16.5 4 20Z" /></svg>;

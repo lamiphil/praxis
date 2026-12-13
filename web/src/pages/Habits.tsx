@@ -6,7 +6,7 @@ import { Actions, DangerDelete, EyeOff, Field, HIDDEN_HINT, ManagedList, More, S
 import { CatBadge, CategoryPicker, useCategories } from '../categories';
 import { text, useLanguage } from '../i18n';
 
-type Habit = {
+export type Habit = {
   id: number; name: string; criterion: string; position: number; activeFrom: string; activeUntil: string;
   derivedMeasurementId: number | null; derivedOp: string; derivedThreshold: number | null;
   valueCount: number;
@@ -72,12 +72,12 @@ function GoalFields({ habit }: { habit: Habit }) {
   );
 }
 type Option = { value: string; label: string };
-type HabitsData = {
+export type HabitsData = {
   habits: Habit[]; today: string; nextPosition: number;
   linkCandidates: { id: number; label: string }[]; derivedOps: Option[];
 };
 
-function HabitForm({ habit, isNew, data, onSaved }: { habit: Habit; isNew: boolean; data: HabitsData; onSaved: () => unknown }) {
+export function HabitForm({ habit, isNew, data, onSaved }: { habit: Habit; isNew: boolean; data: HabitsData; onSaved: () => unknown }) {
   const { language } = useLanguage();
   const [linked, setLinked] = useState(habit.derivedMeasurementId != null ? String(habit.derivedMeasurementId) : '');
   return (
@@ -133,7 +133,7 @@ function HabitForm({ habit, isNew, data, onSaved }: { habit: Habit; isNew: boole
   );
 }
 
-const blank: Habit = { id: 0, name: '', criterion: '', position: 0, activeFrom: '', activeUntil: '', derivedMeasurementId: null, derivedOp: '<=', derivedThreshold: 0, valueCount: 0, categoryId: null, suivi: false, period: 'day', target: 1, hidden: false };
+export const blankHabit: Habit = { id: 0, name: '', criterion: '', position: 0, activeFrom: '', activeUntil: '', derivedMeasurementId: null, derivedOp: '<=', derivedThreshold: 0, valueCount: 0, categoryId: null, suivi: false, period: 'day', target: 1, hidden: false };
 
 export function HabitsPage() {
   const { language } = useLanguage();
@@ -169,7 +169,7 @@ export function HabitsPage() {
           );
         }}
         onOpen={(habit) => setOpen({ habit, isNew: false })}
-        onAdd={() => setOpen({ habit: blank, isNew: true })}
+        onAdd={() => setOpen({ habit: blankHabit, isNew: true })}
         reorderEndpoint="/api/habits/reorder"
         reload={reload}
       />

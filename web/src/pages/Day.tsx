@@ -1,18 +1,25 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { AnimatePresence, motion, useReducedMotion, type PanInfo } from 'motion/react';
 import { Drawer } from '@base-ui/react/drawer';
-import { type Category, type Day, type Draft, type Habit, type Measurement, draftFrom, fetchDay, saveDraft } from '../api';
+import { type Category, type Day, type Draft, type Habit, type Measurement, draftFrom, fetchDay, getJSON, saveDraft } from '../api';
 import { CatBadge, UNCATEGORIZED, groupByCategory, type Group } from '../categories';
 import { EyeSwap } from '../sheet';
 import { navigate, useLocation } from '../router';
 import { Sheet } from '../sheet';
 import { ValueEntry } from '../entry';
 import { useArrowKeys, useFinePointer } from '../hooks';
-import { EASE_OUT, Minus, Plus, Segments } from '../ui';
+import { EASE_OUT, Minus, Pencil, Plus, Segments } from '../ui';
 import { stateOf, stepValue } from '../measure';
 import { text, useLanguage } from '../i18n';
+import { HabitForm, blankHabit, type Habit as HabitView, type HabitsData } from './Habits';
+import { MeasurementForm, type MeasurementsData, type MeasurementView } from './Measurements';
+import { ScaleForm, type ScalesData } from './Scales';
 
 type SaveState = 'saved' | 'empty' | 'dirty' | 'saving' | 'error';
+type DefinitionSheet =
+  | { kind: 'habit'; habit: HabitView; isNew: boolean; data: HabitsData }
+  | { kind: 'measurement'; m: MeasurementView; isNew: boolean }
+  | { kind: 'scale'; m: MeasurementView; isNew: boolean };
 
 
 export function DayPage() {
@@ -22,6 +29,9 @@ export function DayPage() {
   const [direction, setDirection] = useState(0);
   const [save, setSave] = useState<SaveState>('empty');
   const [sheet, setSheet] = useState<Measurement | null>(null);
+  const [definition, setDefinition] = useState<DefinitionSheet | null>(null);
+  const [definitionLoading, setDefinitionLoading] = useState(false);
+  const [definitionError, setDefinitionError] = useState('');
   const [error, setError] = useState('');
   const reduce = useReducedMotion();
 
@@ -35,7 +45,7 @@ export function DayPage() {
     const id = ++request.current;
     try {
       const next = await fetchDay(date);
-      if (id !== request.current) return; // a newer navigation won
+      if (id !== request.current) return false; // a newer navigation won
       setDirection(loaded.current === '' || next.date === loaded.current ? 0 : next.date > loaded.current ? 1 : -1);
       loaded.current = next.date;
       setDay(next);
@@ -45,15 +55,17 @@ export function DayPage() {
       setSave(next.saved ? 'saved' : 'empty');
       setError('');
       document.title = `${text(language, 'Journée', 'Day')} · Praxis`;
+      return true;
     } catch (e) {
       if (id === request.current) setError(e instanceof Error ? e.message : String(e));
+      return false;
     }
   }, [language]);
 
   const runSave = useCallback(async () => {
     timer.current = null;
     const d = latest.current;
-    if (!d) return;
+    if (!d) return true;
     if (inFlight.current) await inFlight.current.catch(() => {});
     setSave('saving');
     inFlight.current = saveDraft(d);
@@ -63,17 +75,22 @@ export function DayPage() {
       setDay((prev) => prev && prev.date === d.date
         ? { ...prev, saved: true, week: prev.week.map((w) => (w.date === d.date ? { ...w, saved: true } : w)) }
         : prev);
+      return true;
     } catch {
       setSave('error');
+      return false;
     } finally {
       inFlight.current = null;
     }
   }, []);
 
   const flush = useCallback(async () => {
-    if (timer.current === null) return;
-    clearTimeout(timer.current);
-    await runSave();
+    if (timer.current !== null) {
+      clearTimeout(timer.current);
+      return runSave();
+    }
+    if (inFlight.current) return inFlight.current.then(() => true, () => false);
+    return true;
   }, [runSave]);
 
   useEffect(() => {
@@ -96,6 +113,38 @@ export function DayPage() {
     timer.current = window.setTimeout(runSave, 600);
   }, [runSave]);
 
+  const openDefinition = useCallback(async (kind: DefinitionSheet['kind'], id?: number) => {
+    if (definitionLoading) return;
+    setDefinitionLoading(true);
+    setDefinitionError('');
+    try {
+      if (!await flush()) {
+        setDefinitionError(text(language, 'La journée n’a pas pu être enregistrée.', 'The Day could not be saved.'));
+        return;
+      }
+      if (kind === 'habit') {
+        const data = await getJSON<HabitsData>('/api/habits');
+        const habit = id === undefined ? blankHabit : data.habits.find((item) => item.id === id);
+        if (!habit) throw new Error('missing habit');
+        setDefinition({ kind, habit, isNew: id === undefined, data });
+      } else if (kind === 'measurement') {
+        const data = await getJSON<MeasurementsData>('/api/measurements');
+        const m = id === undefined ? data.new : data.measurements.find((item) => item.id === id);
+        if (!m) throw new Error('missing measurement');
+        setDefinition({ kind, m, isNew: id === undefined });
+      } else {
+        const data = await getJSON<ScalesData>('/api/scales');
+        const m = id === undefined ? data.new : data.scales.find((item) => item.id === id);
+        if (!m) throw new Error('missing scale');
+        setDefinition({ kind, m, isNew: id === undefined });
+      }
+    } catch {
+      setDefinitionError(text(language, 'Impossible d’ouvrir les réglages.', 'Could not open settings.'));
+    } finally {
+      setDefinitionLoading(false);
+    }
+  }, [definitionLoading, flush, language]);
+
   // The URL owns the date: links, the week strip, swipes and Back all land here.
   const href = useLocation();
   const urlDate = new URLSearchParams(href.split('?')[1] ?? '').get('date') ?? '';
@@ -107,15 +156,23 @@ export function DayPage() {
   }, [urlDate, flush, load]);
 
   const go = useCallback((date: string) => {
-    if (!day || !date || date === day.date || date > day.today) return;
+    if (definitionLoading || !day || !date || date === day.date || date > day.today) return;
     navigate(`/day?date=${date}`);
-  }, [day]);
+  }, [day, definitionLoading]);
+
+  const definitionSaved = useCallback(async () => {
+    setDefinition(null);
+    setDefinitionError('');
+    if (day && !await load(day.date)) {
+      setDefinitionError(text(language, 'Modification enregistrée, mais la journée n’a pas pu être rechargée.', 'Changes saved, but the Day could not reload.'));
+    }
+  }, [day, language, load]);
 
   const fine = useFinePointer();
   useArrowKeys(
     () => { if (day) go(day.previous); },
     () => { if (day?.canGoNext) go(day.next); },
-    day !== null && sheet === null,
+    day !== null && sheet === null && definition === null,
   );
 
   const onDragEnd = (_: unknown, info: PanInfo) => {
@@ -148,7 +205,16 @@ export function DayPage() {
     return { ...d, done };
   });
   const row = (h: Habit, badge?: Category | null) => (
-    <HabitRow key={h.id} h={h} checked={draft.done.has(h.id)} onToggle={() => toggle(h)} badge={badge} reduce={!!reduce} />
+    <HabitRow
+      key={h.id}
+      h={h}
+      checked={draft.done.has(h.id)}
+      onToggle={() => toggle(h)}
+      onEdit={() => openDefinition('habit', h.id)}
+      editing={definitionLoading}
+      badge={badge}
+      reduce={!!reduce}
+    />
   );
   // Hidden is visual only: counts above include hidden items.
   const shown = <T extends { hidden: boolean }>(items: T[]) => items.filter((i) => !i.hidden);
@@ -174,6 +240,11 @@ export function DayPage() {
           <ValueEntry m={m} value={value} onChange={setValue} />
           <button type="button" aria-label={`${text(language, 'Augmenter', 'Increase')} ${m.name}`} onClick={() => setValue(stepValue(m, value, 1))}><Plus /></button>
         </div>
+        <DefinitionAction
+          label={`${text(language, 'Modifier', 'Edit')} ${m.name}`}
+          onClick={() => openDefinition('measurement', m.id)}
+          busy={definitionLoading}
+        />
       </div>
     );
   };
@@ -183,8 +254,15 @@ export function DayPage() {
     return (
       <div key={m.id} className="px-hero" data-set={value !== '' || undefined}>
         <div className="px-hero-head">
-          <h3>{category && <CatBadge c={category} small />}{m.name}</h3>
-          {m.hint && <p>{m.hint}</p>}
+          <div className="px-hero-heading">
+            <h3>{category && <CatBadge c={category} small />}{m.name}</h3>
+            {m.hint && <p>{m.hint}</p>}
+          </div>
+          <DefinitionAction
+            label={`${text(language, 'Modifier', 'Edit')} ${m.name}`}
+            onClick={() => openDefinition('scale', m.id)}
+            busy={definitionLoading}
+          />
         </div>
         <Segments name={`scale-${m.id}`} label={m.name} large options={m.scale} value={value} onChange={setValueOf(m)} />
       </div>
@@ -195,6 +273,7 @@ export function DayPage() {
     <>
       <main id="main" className="px-page">
         <Header day={day} save={save} onRetry={runSave} onPick={go} />
+        {definitionError && <p className="px-definition-error" role="alert">{definitionError}</p>}
 
         <AnimatePresence initial={false} custom={direction} mode="wait">
           <motion.div
@@ -210,7 +289,7 @@ export function DayPage() {
             animate="center"
             exit="exit"
             transition={{ duration: 0.22, ease: EASE_OUT }}
-            drag={reduce || fine ? false : 'x'}
+            drag={reduce || fine || definitionLoading ? false : 'x'}
             dragDirectionLock
             dragConstraints={{ left: 0, right: 0 }}
             dragElastic={0.18}
@@ -219,7 +298,15 @@ export function DayPage() {
             <section className="px-section" aria-labelledby="px-habits">
               <div className="px-section-head">
                 <h2 id="px-habits">{text(language, 'Habitudes', 'Habits')}</h2>
-                {daily.length > 0 && <p className="px-count">{doneCount} {text(language, 'sur', 'of')} {daily.length}</p>}
+                <div className="px-section-actions">
+                  {daily.length > 0 && <p className="px-count">{doneCount} {text(language, 'sur', 'of')} {daily.length}</p>}
+                  <DefinitionAction
+                    add
+                    label={text(language, 'Ajouter une habitude', 'Add habit')}
+                    onClick={() => openDefinition('habit')}
+                    busy={definitionLoading}
+                  />
+                </div>
               </div>
               {daily.length > 0 && (
                 <div className="px-progress" aria-hidden="true">
@@ -265,26 +352,42 @@ export function DayPage() {
               </section>
             )}
 
-            {measures.length > 0 && (
-              <section className="px-section" aria-labelledby="px-measures">
-                <div className="px-section-head">
-                  <h2 id="px-measures">{text(language, 'Mesures', 'Measurements')}</h2>
+            <section className="px-section" aria-labelledby="px-measures">
+              <div className="px-section-head">
+                <h2 id="px-measures">{text(language, 'Mesures', 'Measurements')}</h2>
+                <div className="px-section-actions">
                   <p className="px-count">{filled} {text(language, 'sur', 'of')} {measures.length}</p>
+                  <DefinitionAction
+                    add
+                    label={text(language, 'Ajouter une mesure', 'Add measurement')}
+                    onClick={() => openDefinition('measurement')}
+                    busy={definitionLoading}
+                  />
                 </div>
-                <Groups name="measures" groups={measureGroups} count={(items) => `${items.filter(has).length}/${items.length}`}>
-                  {(items) => items.map((m) => measureRow(m))}
-                </Groups>
-                <Tucked id="px-tucked-measures" done={tucked(measures).filter(has).length} total={tucked(measures).length} reduce={!!reduce}>
-                  {tucked(measures).map((m) => measureRow(m, categoryOf(m.categoryId)))}
-                </Tucked>
-              </section>
-            )}
+              </div>
+              {measures.length === 0 && <div className="px-list"><p className="px-empty">{text(language, 'Aucune mesure active.', 'No active measurement.')}</p></div>}
+              <Groups name="measures" groups={measureGroups} count={(items) => `${items.filter(has).length}/${items.length}`}>
+                {(items) => items.map((m) => measureRow(m))}
+              </Groups>
+              <Tucked id="px-tucked-measures" done={tucked(measures).filter(has).length} total={tucked(measures).length} reduce={!!reduce}>
+                {tucked(measures).map((m) => measureRow(m, categoryOf(m.categoryId)))}
+              </Tucked>
+            </section>
 
             <section className="px-section" aria-labelledby="px-felt">
               <div className="px-section-head">
                 <h2 id="px-felt">{text(language, 'Ressenti', 'Feelings')}</h2>
-                <p className="px-count">{felt} {text(language, 'sur', 'of')} {scales.length}</p>
+                <div className="px-section-actions">
+                  <p className="px-count">{felt} {text(language, 'sur', 'of')} {scales.length}</p>
+                  <DefinitionAction
+                    add
+                    label={text(language, 'Ajouter une échelle', 'Add scale')}
+                    onClick={() => openDefinition('scale')}
+                    busy={definitionLoading}
+                  />
+                </div>
               </div>
+              {scales.length === 0 && <div className="px-list"><p className="px-empty">{text(language, 'Aucune échelle active.', 'No active scale.')}</p></div>}
               {shown(scales).length > 0 && <div className="px-list">{shown(scales).map(scaleRow)}</div>}
               <Tucked id="px-tucked-scales" done={tucked(scales).filter(has).length} total={tucked(scales).length} reduce={!!reduce}>
                 {tucked(scales).map(scaleRow)}
@@ -302,6 +405,25 @@ export function DayPage() {
             onChange={(v) => update((d) => ({ ...d, values: new Map(d.values).set(m.id, v) }))}
           />
         )}
+      </Sheet>
+
+      <Sheet
+        item={definition}
+        onClose={() => setDefinition(null)}
+        title={(item) => item.isNew
+          ? item.kind === 'habit'
+            ? text(language, 'Nouvelle habitude', 'New habit')
+            : item.kind === 'measurement'
+              ? text(language, 'Nouvelle mesure', 'New measurement')
+              : text(language, 'Nouvelle échelle', 'New scale')
+          : item.kind === 'habit' ? item.habit.name : item.m.name}
+        form
+      >
+        {(item) => item.kind === 'habit'
+          ? <HabitForm key={item.isNew ? 'new-habit' : item.habit.id} habit={item.habit} isNew={item.isNew} data={item.data} onSaved={definitionSaved} />
+          : item.kind === 'measurement'
+            ? <MeasurementForm key={item.isNew ? 'new-measurement' : item.m.id} m={item.m} isNew={item.isNew} onSaved={definitionSaved} />
+            : <ScaleForm key={item.isNew ? 'new-scale' : item.m.id} m={item.m} isNew={item.isNew} onSaved={definitionSaved} />}
       </Sheet>
     </>
   );
@@ -381,43 +503,61 @@ function Groups<T>({ name, groups, count, children }: {
   );
 }
 
-function HabitRow({ h, checked, onToggle, badge, reduce }: {
-  h: Habit; checked: boolean; onToggle: () => void; badge?: Category | null; reduce: boolean;
+function DefinitionAction({ label, onClick, busy, add }: { label: string; onClick: () => void; busy: boolean; add?: boolean }) {
+  return (
+    <button
+      type="button"
+      className={`px-definition-action${add ? ' is-add' : ''}`}
+      aria-label={label}
+      aria-busy={busy || undefined}
+      disabled={busy}
+      onClick={onClick}
+    >
+      <span aria-hidden="true">{add ? <Plus /> : <Pencil />}</span>
+    </button>
+  );
+}
+
+function HabitRow({ h, checked, onToggle, onEdit, editing, badge, reduce }: {
+  h: Habit; checked: boolean; onToggle: () => void; onEdit: () => void; editing: boolean; badge?: Category | null; reduce: boolean;
 }) {
   const { language } = useLanguage();
   const periodic = !h.suivi && h.period !== 'day';
   const progress = h.periodDone + (checked ? 1 : 0);
   const reached = progress >= h.target;
   return (
-    <label className={`px-habit${h.suivi ? ' is-suivi' : ''}`}>
-      <input type="checkbox" checked={checked} onChange={onToggle} />
-      <motion.span
-        className="px-check"
-        data-checked={checked || undefined}
-        aria-hidden="true"
-        animate={reduce ? undefined : { scale: checked ? [1, 1.12, 1] : 1 }}
-        transition={{ duration: 0.28, ease: EASE_OUT }}
-      >
-        <svg viewBox="0 0 24 24">
-          <motion.path
-            d="m6 12.5 4 4 8-9"
-            initial={false}
-            animate={{ pathLength: checked ? 1 : 0, opacity: checked ? 1 : 0 }}
-            transition={{ duration: reduce ? 0 : 0.22, ease: EASE_OUT }}
-          />
-        </svg>
-      </motion.span>
-      <span className="px-habit-text">
-        <span className="px-habit-name">{badge && <CatBadge c={badge} small />}{h.name}</span>
-        {h.criterion && <span className="px-habit-criterion">{h.criterion}</span>}
-      </span>
-      {periodic && (
-        <span className="px-period" data-reached={reached || undefined}>
-          <span className="visually-hidden">{h.period === 'week' ? text(language, 'Cette semaine', 'This week') : text(language, 'Ce mois', 'This month')} : </span>
-          {progress}/{h.target}{reached ? ' ✓' : ` ${h.period === 'week' ? text(language, 'sem.', 'wk') : text(language, 'mois', 'mo')}`}
+    <div className={`px-habit${h.suivi ? ' is-suivi' : ''}`}>
+      <label className="px-habit-toggle">
+        <input type="checkbox" checked={checked} onChange={onToggle} />
+        <motion.span
+          className="px-check"
+          data-checked={checked || undefined}
+          aria-hidden="true"
+          animate={reduce ? undefined : { scale: checked ? [1, 1.12, 1] : 1 }}
+          transition={{ duration: 0.28, ease: EASE_OUT }}
+        >
+          <svg viewBox="0 0 24 24">
+            <motion.path
+              d="m6 12.5 4 4 8-9"
+              initial={false}
+              animate={{ pathLength: checked ? 1 : 0, opacity: checked ? 1 : 0 }}
+              transition={{ duration: reduce ? 0 : 0.22, ease: EASE_OUT }}
+            />
+          </svg>
+        </motion.span>
+        <span className="px-habit-text">
+          <span className="px-habit-name">{badge && <CatBadge c={badge} small />}{h.name}</span>
+          {h.criterion && <span className="px-habit-criterion">{h.criterion}</span>}
         </span>
-      )}
-    </label>
+        {periodic && (
+          <span className="px-period" data-reached={reached || undefined}>
+            <span className="visually-hidden">{h.period === 'week' ? text(language, 'Cette semaine', 'This week') : text(language, 'Ce mois', 'This month')} : </span>
+            {progress}/{h.target}{reached ? ' ✓' : ` ${h.period === 'week' ? text(language, 'sem.', 'wk') : text(language, 'mois', 'mo')}`}
+          </span>
+        )}
+      </label>
+      <DefinitionAction label={`${text(language, 'Modifier', 'Edit')} ${h.name}`} onClick={onEdit} busy={editing} />
+    </div>
   );
 }
 

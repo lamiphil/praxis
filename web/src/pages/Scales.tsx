@@ -20,7 +20,7 @@ const normalize = (list: string) => parse(list).join(', ');
 const valuesLabel = (m: MeasurementView) =>
   PRESETS.find((p) => p.values === normalize(m.scaleList))?.label ?? parse(m.scaleList).join(' · ');
 
-function ScaleForm({ m, isNew, onSaved }: { m: MeasurementView; isNew: boolean; onSaved: () => unknown }) {
+export function ScaleForm({ m, isNew, onSaved }: { m: MeasurementView; isNew: boolean; onSaved: () => unknown }) {
   const { language } = useLanguage();
   const initial = isNew ? PRESETS[0].values : normalize(m.scaleList);
   const [values, setValues] = useState(initial);
@@ -68,10 +68,12 @@ function ScaleForm({ m, isNew, onSaved }: { m: MeasurementView; isNew: boolean; 
   );
 }
 
+export type ScalesData = { scales: MeasurementView[]; new: MeasurementView };
+
 export function ScalesPage() {
   const { language } = useLanguage();
   useTitle(text(language, 'Échelles', 'Scales'));
-  const { data, error, reload } = useResource<{ scales: MeasurementView[]; new: MeasurementView }>('/api/scales');
+  const { data, error, reload } = useResource<ScalesData>('/api/scales');
   const [open, setOpen] = useState<{ m: MeasurementView; isNew: boolean } | null>(null);
   if (!data) return <PageState error={error} narrow={false} />;
   const saved = async () => { setOpen(null); await reload(); };

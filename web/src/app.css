@@ -122,12 +122,34 @@
 .px-section-head {
   margin: 0 4px 10px;
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
   gap: 12px;
 }
 .px-section-head h2 { font-size: 1.3rem; }
+.px-section-actions { display: flex; align-items: center; gap: 8px; }
 .px-count { color: var(--muted); font-size: .82rem; font-weight: 550; font-variant-numeric: tabular-nums; text-align: right; }
+.px-definition-error { margin: 10px 0 0; padding: 10px 12px; color: var(--text); font-size: .88rem; background: var(--danger-soft); border-radius: var(--radius-sm); }
+.px-definition-action {
+  width: 44px;
+  min-height: 44px;
+  flex: none;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+  font-size: .95rem;
+  font-weight: 700;
+  letter-spacing: .04em;
+  background: transparent;
+  border-radius: 12px 0 0 12px;
+}
+.px-definition-action.is-add { border-radius: 12px; }
+.px-definition-action svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.px-definition-action.is-add svg { width: 18px; height: 18px; stroke-width: 2; }
+.px-definition-action:active:not(:disabled) { transform: scale(.94); background: var(--surface-2); }
+.px-definition-action:disabled { opacity: .45; }
+@media (hover: hover) and (pointer: fine) { .px-definition-action:hover:not(:disabled) { color: var(--text); background: var(--surface-2); } }
 
 .px-progress {
   height: 4px;
@@ -162,17 +184,23 @@
 .px-habit {
   position: relative;
   min-height: 56px;
-  padding: 11px 16px;
+  display: flex;
+  align-items: stretch;
+  transition: background-color 150ms ease;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.px-habit-toggle {
+  min-width: 0;
+  flex: 1;
+  padding: 11px 8px 11px 16px;
   display: grid;
   grid-template-columns: 26px 1fr;
   align-items: center;
   gap: 14px;
   cursor: pointer;
-  transition: background-color 150ms ease;
-  -webkit-user-select: none;
-  user-select: none;
 }
-.px-habit:active { background: var(--surface-2); }
+.px-habit-toggle:active { background: var(--surface-2); }
 .px-habit input { position: absolute; opacity: 0; pointer-events: none; }
 .px-check {
   width: 26px;
@@ -195,7 +223,7 @@
   stroke-dashoffset: 20;
   transition: stroke-dashoffset 220ms var(--ease-out) 40ms;
 }
-.px-habit:active .px-check { transform: scale(.9); }
+.px-habit-toggle:active .px-check { transform: scale(.9); }
 .px-habit input:checked + .px-check { background: var(--accent-strong); border-color: var(--accent-strong); }
 .px-habit input:checked + .px-check svg { stroke-dashoffset: 0; }
 .px-habit input:focus-visible + .px-check { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -208,11 +236,12 @@
 
 .px-measure {
   min-height: 60px;
-  padding: 8px 10px 8px 16px;
+  padding-left: 16px;
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 6px;
 }
+.px-measure > .px-definition-action { align-self: stretch; }
 .px-measure-open {
   flex: 1;
   min-width: 0;
@@ -457,7 +486,8 @@
 
 @media (max-width: 759px) { .px-title { font-size: 1.5rem; } }
 @media (prefers-reduced-motion: reduce) {
-  .px-sheet, .px-sheet-backdrop, .px-progress-fill { transition: none; }
+  .px-sheet, .px-sheet-backdrop, .px-progress-fill, .px-definition-action { transition: none; }
+  .px-definition-action:active:not(:disabled) { transform: none; }
   .px-status[data-status="saving"] .px-status-dot { animation: none; }
 }
 .px-progress-fill { transition: none; }
@@ -476,7 +506,8 @@ button.archived-toggle { cursor: pointer; font: inherit; font-size: .86rem; }
 /* ---------- Ressenti (Journée) ---------- */
 
 .px-hero { padding: 14px 14px 14px 16px; }
-.px-hero-head { margin-bottom: 10px; display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.px-hero-head { margin: -14px -14px 4px 0; display: flex; align-items: center; gap: 8px; }
+.px-hero-heading { min-width: 0; flex: 1; display: flex; align-items: baseline; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
 .px-hero-head h3 { font-family: var(--serif); font-size: 1.15rem; font-weight: 600; }
 .px-hero-head p { color: var(--muted); font-size: .78rem; }
 .px-hero .px-segments { background: var(--surface-2); }
@@ -749,8 +780,8 @@ button.set-row:active:not(:disabled), a.set-row:active { transform: none; backgr
    layout above stays exactly as it is. */
 
 @media (hover: hover) and (pointer: fine) {
-  .set-row:hover, .px-scale-row:hover, .px-measure-open:hover, .px-habit:hover { background: var(--surface-2); }
-  .px-habit, .px-measure-open, .px-scale-row { cursor: pointer; }
+  .set-row:hover, .px-scale-row:hover, .px-measure-open:hover, .px-habit-toggle:hover { background: var(--surface-2); }
+  .px-habit-toggle, .px-measure-open, .px-scale-row { cursor: pointer; }
 }
 
 /* Sheets become centered dialogs. */
@@ -873,7 +904,7 @@ input.px-sheet-number {
 .px-hero-head h3 .cat-badge { margin-right: 8px; vertical-align: -4px; }
 
 /* Weekly or monthly goal progress */
-.px-habit:has(.px-period) { grid-template-columns: 26px 1fr auto; }
+.px-habit-toggle:has(.px-period) { grid-template-columns: 26px 1fr auto; }
 .px-period {
   padding: 3px 9px;
   color: var(--muted);

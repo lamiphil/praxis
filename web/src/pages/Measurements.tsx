@@ -60,7 +60,7 @@ export function MeasureActions({ m, deleteAction, purgeAction, isNew }: {
   );
 }
 
-function MeasurementForm({ m, isNew, onSaved }: { m: MeasurementView; isNew: boolean; onSaved: () => unknown }) {
+export function MeasurementForm({ m, isNew, onSaved }: { m: MeasurementView; isNew: boolean; onSaved: () => unknown }) {
   const { language } = useLanguage();
   const step = (m.steps ?? []).find((s) => s.selected)?.value ?? m.step;
   return (
@@ -99,10 +99,12 @@ function MeasurementForm({ m, isNew, onSaved }: { m: MeasurementView; isNew: boo
   );
 }
 
+export type MeasurementsData = { measurements: MeasurementView[]; new: MeasurementView };
+
 export function MeasurementsPage() {
   const { language } = useLanguage();
   useTitle(text(language, 'Mesures', 'Measurements'));
-  const { data, error, reload } = useResource<{ measurements: MeasurementView[]; new: MeasurementView }>('/api/measurements');
+  const { data, error, reload } = useResource<MeasurementsData>('/api/measurements');
   const [open, setOpen] = useState<{ m: MeasurementView; isNew: boolean } | null>(null);
   if (!data) return <PageState error={error} narrow={false} />;
   const saved = async () => { setOpen(null); await reload(); };
