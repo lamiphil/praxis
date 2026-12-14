@@ -42,7 +42,7 @@ export function SettingsPage() {
       <form method="post" action="/logout" className="px-list set-logout">
         <button className="set-row" type="submit"><span className="set-row-name">{text(language, 'Se déconnecter', 'Sign out')}</span></button>
       </form>
-      <footer className="settings-version">Praxis v0.15.0</footer>
+      <footer className="settings-version">Praxis v0.16.0</footer>
     </main>
   );
 }

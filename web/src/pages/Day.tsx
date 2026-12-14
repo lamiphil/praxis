@@ -3,6 +3,7 @@ import { AnimatePresence, motion, useReducedMotion, type PanInfo } from 'motion/
 import { Drawer } from '@base-ui/react/drawer';
 import { type Category, type Day, type Draft, type Habit, type Measurement, draftFrom, fetchDay, getJSON, saveDraft } from '../api';
 import { CatBadge, UNCATEGORIZED, groupByCategory, type Group } from '../categories';
+import { Chevron } from '../chrome';
 import { EyeSwap } from '../sheet';
 import { navigate, useLocation } from '../router';
 import { Sheet } from '../sheet';
@@ -564,18 +565,33 @@ function Header({ day, save, onRetry, onPick }: { day: Day; save: SaveState; onR
   return (
     <header className="px-head">
       <div className="px-head-row">
-        <div className="px-date">
-          <p className="px-eyebrow">{day.eyebrow}</p>
-          <h1 className="px-title">{day.label}</h1>
-          <input
-            className="px-date-input"
-            aria-label={text(language, 'Choisir une autre date', 'Choose another date')}
-            type="date"
-            value={day.date}
-            max={day.today}
-            onChange={(e) => e.target.value && e.target.checkValidity() && onPick(e.target.value)}
-            onClick={(e) => { try { e.currentTarget.showPicker?.(); } catch { /* not allowed */ } }}
-          />
+        <div className="px-date-block">
+          <div className="px-eyebrow-row">
+            <p className="px-eyebrow">{day.eyebrow}</p>
+            {day.date !== day.today && (
+              <button type="button" className="px-today-link" onClick={() => onPick(day.today)}>
+                {text(language, 'Aujourd’hui', 'Today')} <span aria-hidden="true">→</span>
+              </button>
+            )}
+          </div>
+          <div className="px-title-row">
+            <div className="px-date">
+              <h1 className="px-title">{day.label}</h1>
+              <input
+                className="px-date-input"
+                aria-label={text(language, 'Choisir une autre date', 'Choose another date')}
+                type="date"
+                value={day.date}
+                max={day.today}
+                onChange={(e) => e.target.value && e.target.checkValidity() && onPick(e.target.value)}
+                onClick={(e) => { try { e.currentTarget.showPicker?.(); } catch { /* not allowed */ } }}
+              />
+            </div>
+            <nav className="px-day-steps" aria-label={text(language, 'Changer de journée', 'Change day')}>
+              <button type="button" aria-label={text(language, 'Journée précédente', 'Previous day')} onClick={() => onPick(day.previous)}><Chevron /></button>
+              {day.canGoNext && <button type="button" aria-label={text(language, 'Journée suivante', 'Next day')} onClick={() => onPick(day.next)}><Chevron /></button>}
+            </nav>
+          </div>
         </div>
         <p className="px-status" data-status={save} role="status" aria-live="polite">
           <span className="px-status-dot" aria-hidden="true" />
