@@ -185,7 +185,10 @@ func TestAPIMeasurementAndScaleActions(t *testing.T) {
 	if r := serve(t, mux, http.MethodPost, "/api/scales", url.Values{"name": {"Humeur"}}); r.Code != http.StatusBadRequest {
 		t.Fatalf("scale without values = %d, want 400", r.Code)
 	}
-	if r := serve(t, mux, http.MethodPost, "/api/scales", url.Values{"name": {"Humeur"}, "scale_values": {"1, 2, 3"}}); r.Code != http.StatusNoContent {
+	if r := serve(t, mux, http.MethodPost, "/api/scales", url.Values{"name": {"Humeur"}, "scale_values": {"1, 2, 3"}, "scale_direction": {"sideways"}}); r.Code != http.StatusBadRequest {
+		t.Fatalf("invalid scale direction = %d, want 400", r.Code)
+	}
+	if r := serve(t, mux, http.MethodPost, "/api/scales", url.Values{"name": {"Humeur"}, "scale_values": {"1, 2, 3"}, "scale_direction": {ScaleLower}}); r.Code != http.StatusNoContent {
 		t.Fatalf("create scale = %d: %s", r.Code, r.Body.String())
 	}
 	measurements := decodeJSON[measurementsPage](t, serve(t, mux, http.MethodGet, "/api/measurements", nil))
@@ -201,7 +204,7 @@ func TestAPIMeasurementAndScaleActions(t *testing.T) {
 			mood = &scales.Scales[i]
 		}
 	}
-	if water == nil || water.Step != "0.25" || len(water.Steps) == 0 || mood == nil || mood.ScaleList != "1, 2, 3" {
+	if water == nil || water.Step != "0.25" || len(water.Steps) == 0 || mood == nil || mood.ScaleList != "1, 2, 3" || mood.ScaleDirection != ScaleLower {
 		t.Fatalf("unexpected lists: %+v / %+v", measurements, scales)
 	}
 	for _, path := range []string{"/api/measurements/delete", "/api/scales/delete"} {

@@ -123,22 +123,23 @@ type apiScaleOption struct {
 // Numbers stay strings, formatted by the server like the HTML page, so the
 // client never re-implements precision rules.
 type apiMeasurement struct {
-	ID          int64            `json:"id"`
-	Name        string           `json:"name"`
-	Unit        string           `json:"unit"`
-	Hint        string           `json:"hint"`
-	IsScale     bool             `json:"isScale"`
-	Scale       []apiScaleOption `json:"scale"`
-	Step        string           `json:"step"`
-	Min         string           `json:"min"`
-	Max         string           `json:"max"`
-	TargetMin   string           `json:"targetMin"`
-	TargetMax   string           `json:"targetMax"`
-	TargetLabel string           `json:"targetLabel"`
-	Default     string           `json:"default"`
-	Value       string           `json:"value"`
-	CategoryID  *int64           `json:"categoryId"`
-	Hidden      bool             `json:"hidden"`
+	ID             int64            `json:"id"`
+	Name           string           `json:"name"`
+	Unit           string           `json:"unit"`
+	Hint           string           `json:"hint"`
+	IsScale        bool             `json:"isScale"`
+	Scale          []apiScaleOption `json:"scale"`
+	ScaleDirection string           `json:"scaleDirection"`
+	Step           string           `json:"step"`
+	Min            string           `json:"min"`
+	Max            string           `json:"max"`
+	TargetMin      string           `json:"targetMin"`
+	TargetMax      string           `json:"targetMax"`
+	TargetLabel    string           `json:"targetLabel"`
+	Default        string           `json:"default"`
+	Value          string           `json:"value"`
+	CategoryID     *int64           `json:"categoryId"`
+	Hidden         bool             `json:"hidden"`
 }
 
 type apiDayResponse struct {
@@ -189,7 +190,7 @@ func (a *App) apiDay(w http.ResponseWriter, r *http.Request) {
 	}
 	for _, m := range page.Measurements {
 		item := apiMeasurement{
-			ID: m.ID, Name: m.Name, Unit: m.Unit, Hint: m.Hint, IsScale: m.IsScale, Scale: []apiScaleOption{},
+			ID: m.ID, Name: m.Name, Unit: m.Unit, Hint: m.Hint, IsScale: m.IsScale, Scale: []apiScaleOption{}, ScaleDirection: m.ScaleDirection,
 			Step: m.Step, Min: m.Min, Max: m.Max, TargetMin: m.TargetMin, TargetMax: m.TargetMax,
 			TargetLabel: m.TargetLabel, Value: m.Value, CategoryID: m.CategoryID, Hidden: m.Hidden,
 		}

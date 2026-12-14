@@ -17,22 +17,27 @@ import (
 const (
 	KindNumeric = "numeric"
 	KindScale   = "scale"
+
+	ScaleNeutral = "neutral"
+	ScaleHigher  = "higher"
+	ScaleLower   = "lower"
 )
 
 // Measurement is a user-defined daily value. Numeric values must be a multiple of
 // Step between Min and Max. Scale values must appear in ScaleValues verbatim.
 type Measurement struct {
-	ID          int64
-	Key         string
-	Name        string
-	Unit        string
-	Kind        string
-	ScaleValues []float64
-	Step        float64
-	Min         float64
-	Max         float64
-	TargetMin   *float64
-	TargetMax   *float64
+	ID             int64
+	Key            string
+	Name           string
+	Unit           string
+	Kind           string
+	ScaleValues    []float64
+	ScaleDirection string
+	Step           float64
+	Min            float64
+	Max            float64
+	TargetMin      *float64
+	TargetMax      *float64
 	// DefaultValue is written to measurement_values on SaveDay when the posted
 	// value is blank, and rendered as the HTML placeholder on the Journée
 	// input. nil keeps the historical behavior (blank means unknown).
@@ -79,7 +84,7 @@ const (
 )
 
 const measurementColumns = `m.id, m.key, m.name, m.unit, m.kind,
-       COALESCE(m.scale_values, ''), m.step, m.min_value, m.max_value,
+       COALESCE(m.scale_values, ''), COALESCE(m.scale_direction, 'neutral'), m.step, m.min_value, m.max_value,
        m.target_min, m.target_max, m.default_value, m.hint, m.position, m.reminder, m.archived_at IS NOT NULL,
        m.category_id, m.hidden`
 
@@ -101,6 +106,7 @@ CREATE TABLE IF NOT EXISTS measurements (
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     kind TEXT NOT NULL DEFAULT 'numeric' CHECK (kind IN ('numeric', 'scale')),
     scale_values TEXT,
+    scale_direction TEXT NOT NULL DEFAULT 'neutral' CHECK (scale_direction IN ('neutral', 'higher', 'lower')),
     CHECK (min_value < max_value),
     CHECK (kind = 'numeric' OR scale_values IS NOT NULL)
 );
@@ -151,6 +157,8 @@ func (s *Store) migrateMeasurements() error {
 	for _, migration := range []struct{ name, sql string }{
 		{"kind", "ALTER TABLE measurements ADD COLUMN kind TEXT NOT NULL DEFAULT 'numeric' CHECK (kind IN ('numeric', 'scale'))"},
 		{"scale_values", "ALTER TABLE measurements ADD COLUMN scale_values TEXT"},
+		// v0.15.0: optional semantic direction for scale value tints.
+		{"scale_direction", "ALTER TABLE measurements ADD COLUMN scale_direction TEXT NOT NULL DEFAULT 'neutral' CHECK (scale_direction IN ('neutral', 'higher', 'lower'))"},
 		// v0.8.0: optional default value, saved on blank input and rendered
 		// as the Journée placeholder. Older images ignore the column.
 		{"default_value", "ALTER TABLE measurements ADD COLUMN default_value REAL"},
@@ -174,6 +182,18 @@ func (s *Store) migrateMeasurements() error {
 		return err
 	}
 	defer tx.Rollback()
+	var directionMigrated int
+	if err := tx.QueryRow("SELECT COUNT(*) FROM schema_markers WHERE name = 'scale_direction'").Scan(&directionMigrated); err != nil {
+		return err
+	}
+	if directionMigrated == 0 {
+		if _, err := tx.Exec("UPDATE measurements SET scale_direction = 'higher', hint = '' WHERE kind = 'scale'"); err != nil {
+			return fmt.Errorf("migrate scale direction: %w", err)
+		}
+		if _, err := tx.Exec("INSERT INTO schema_markers (name) VALUES ('scale_direction')"); err != nil {
+			return err
+		}
+	}
 	var seeded int
 	if err := tx.QueryRow("SELECT COUNT(*) FROM schema_markers WHERE name = 'seed_measurements'").Scan(&seeded); err != nil {
 		return err
@@ -208,8 +228,8 @@ VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, (SELECT COALESCE(MAX(position), 0) + 1 FROM m
 			return err
 		}
 		if _, err := tx.Exec(`
-INSERT OR IGNORE INTO measurements (key, name, unit, kind, scale_values, step, min_value, max_value, hint, position, reminder)
-VALUES ('note-journee', 'Ta journée', '', 'scale', ?, 1, 1, 13, '1 = très difficile · 13 = excellente',
+INSERT OR IGNORE INTO measurements (key, name, unit, kind, scale_values, scale_direction, step, min_value, max_value, hint, position, reminder)
+VALUES ('note-journee', 'Ta journée', '', 'scale', ?, 'higher', 1, 1, 13, '',
         (SELECT COALESCE(MAX(position), 0) + 1 FROM measurements), 0)`, encoded); err != nil {
 			return fmt.Errorf("seed note-journee measurement: %w", err)
 		}
@@ -322,7 +342,7 @@ func scanMeasurement(row rowScanner, extra ...any) (Measurement, error) {
 	var targetMin, targetMax, defaultValue sql.NullFloat64
 	var categoryID sql.NullInt64
 	var scaleValues string
-	dest := append([]any{&m.ID, &m.Key, &m.Name, &m.Unit, &m.Kind, &scaleValues,
+	dest := append([]any{&m.ID, &m.Key, &m.Name, &m.Unit, &m.Kind, &scaleValues, &m.ScaleDirection,
 		&m.Step, &m.Min, &m.Max,
 		&targetMin, &targetMax, &defaultValue, &m.Hint, &m.Position, &m.Reminder, &m.Archived, &categoryID, &m.Hidden}, extra...)
 	if err := row.Scan(dest...); err != nil {
@@ -340,6 +360,9 @@ func scanMeasurement(row rowScanner, extra ...any) (Measurement, error) {
 	}
 	if m.Kind == "" {
 		m.Kind = KindNumeric
+	}
+	if m.ScaleDirection == "" {
+		m.ScaleDirection = ScaleNeutral
 	}
 	if scaleValues != "" {
 		values, err := decodeScaleValues(scaleValues)
@@ -513,7 +536,11 @@ func (s *Store) SaveMeasurement(m Measurement) error {
 	if m.Kind == "" {
 		m.Kind = KindNumeric
 	}
+	if m.ScaleDirection == "" {
+		m.ScaleDirection = ScaleNeutral
+	}
 	if m.Kind == KindScale {
+		m.Hint = ""
 		if len(m.ScaleValues) > 0 {
 			m.Step = 1
 			m.Min = m.ScaleValues[0]
@@ -559,13 +586,13 @@ func (s *Store) SaveMeasurement(m Measurement) error {
 			return err
 		}
 		// The reminder column is left at its DEFAULT (0) since v0.4.0: the reminder is now global.
-		nextArgs := []any{key, m.Name, m.Unit, m.Kind, encodedScale, m.Step, m.Min, m.Max,
+		nextArgs := []any{key, m.Name, m.Unit, m.Kind, encodedScale, m.ScaleDirection, m.Step, m.Min, m.Max,
 			nullableFloat(m.TargetMin), nullableFloat(m.TargetMax), nullableFloat(m.DefaultValue), m.Hint, m.Archived,
 			nullableID(m.CategoryID), m.Hidden}
 		if _, err := tx.Exec(`
-INSERT INTO measurements (key, name, unit, kind, scale_values, step, min_value, max_value,
+INSERT INTO measurements (key, name, unit, kind, scale_values, scale_direction, step, min_value, max_value,
   target_min, target_max, default_value, hint, position, archived_at, category_id, hidden)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
   (SELECT COALESCE(MAX(position), 0) + 1 FROM measurements),
   CASE WHEN ? THEN CURRENT_TIMESTAMP END, ?, ?)`,
 			nextArgs...); err != nil {
@@ -602,11 +629,11 @@ VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
 	}
 	// The reminder column is not updated since v0.4.0: the reminder is now global. Existing values stay for rollback.
 	result, err := tx.Exec(`
-UPDATE measurements SET name = ?, unit = ?, scale_values = ?, step = ?, min_value = ?, max_value = ?,
+UPDATE measurements SET name = ?, unit = ?, scale_values = ?, scale_direction = ?, step = ?, min_value = ?, max_value = ?,
   target_min = ?, target_max = ?, default_value = ?, hint = ?,
   archived_at = CASE WHEN ? THEN COALESCE(archived_at, CURRENT_TIMESTAMP) END,
   category_id = ?, hidden = ?
-WHERE id = ?`, m.Name, m.Unit, encodedScale, m.Step, m.Min, m.Max,
+WHERE id = ?`, m.Name, m.Unit, encodedScale, m.ScaleDirection, m.Step, m.Min, m.Max,
 		nullableFloat(m.TargetMin), nullableFloat(m.TargetMax), nullableFloat(m.DefaultValue),
 		m.Hint, m.Archived, nullableID(m.CategoryID), m.Hidden, m.ID)
 	if err != nil {
@@ -873,6 +900,9 @@ func (m Measurement) validateDefinition() error {
 		return errors.New("aide trop longue (200 caractères max.)")
 	}
 	if m.Kind == KindScale {
+		if m.ScaleDirection != ScaleNeutral && m.ScaleDirection != ScaleHigher && m.ScaleDirection != ScaleLower {
+			return errors.New("sens de l’échelle invalide")
+		}
 		if len(m.ScaleValues) < minScalePoints {
 			return fmt.Errorf("au moins %d valeurs requises", minScalePoints)
 		}

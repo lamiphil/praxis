@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { type ScaleDirection } from '../api';
 import { PageState } from '../chrome';
 import { useResource, useTitle } from '../hooks';
 import { Field, HIDDEN_HINT, ManagedList, More, Sheet, SheetForm, SwitchField } from '../sheet';
@@ -25,6 +26,7 @@ export function ScaleForm({ m, isNew, onSaved }: { m: MeasurementView; isNew: bo
   const initial = isNew ? PRESETS[0].values : normalize(m.scaleList);
   const [values, setValues] = useState(initial);
   const [custom, setCustom] = useState(!PRESETS.some((p) => p.values === initial));
+  const [direction, setDirection] = useState<ScaleDirection>(isNew ? 'neutral' : m.scaleDirection);
   const list = parse(values);
   const choice = (name: string, current: string, empty: string) => (
     <select name={name} defaultValue={current}>
@@ -37,6 +39,7 @@ export function ScaleForm({ m, isNew, onSaved }: { m: MeasurementView; isNew: bo
       {!isNew && <input type="hidden" name="id" value={m.id} />}
       {m.archived && <input type="hidden" name="archived" value="on" />}
       <input type="hidden" name="scale_values" value={values} />
+      <input type="hidden" name="scale_direction" value={direction} />
       <div className="sf-grid">
         <Field label={text(language, 'Nom', 'Name')} wide><input name="name" defaultValue={m.name} required maxLength={80} placeholder="ex. Productivité" /></Field>
         <CategoryPicker initial={m.categoryId} />
@@ -56,12 +59,32 @@ export function ScaleForm({ m, isNew, onSaved }: { m: MeasurementView; isNew: bo
           {list.length > 0 ? list.map((v, i) => <span key={`${v}-${i}`}>{v}</span>) : <em>{text(language, 'Sépare les valeurs par des virgules', 'Separate values with commas')}</em>}
         </div>
       </fieldset>
+      <fieldset className="sf-field wide sf-direction">
+        <legend>{text(language, 'Interprétation', 'Interpretation')}</legend>
+        <div className="sf-direction-segments" role="radiogroup">
+          {([
+            ['higher', '↑', text(language, 'Hautes', 'Higher')],
+            ['lower', '↓', text(language, 'Basses', 'Lower')],
+            ['neutral', '—', text(language, 'Neutre', 'Neutral')],
+          ] as [ScaleDirection, string, string][]).map(([value, icon, label]) => (
+            <button key={value} type="button" role="radio" aria-checked={direction === value} onClick={() => setDirection(value)}>
+              <span aria-hidden="true">{icon}</span>{label}
+            </button>
+          ))}
+        </div>
+        <p className="sf-direction-help">
+          {direction === 'higher'
+            ? text(language, 'Les valeurs hautes sont positives.', 'Higher values are positive.')
+            : direction === 'lower'
+              ? text(language, 'Les valeurs basses sont positives.', 'Lower values are positive.')
+              : text(language, 'Aucun sens positif ou négatif.', 'No positive or negative direction.')}
+        </p>
+      </fieldset>
       <More>
         <SwitchField name="hidden" label={text(language, 'Masquer dans la Journée', 'Hide on Day')} initial={m.hidden} hint={HIDDEN_HINT} />
         <Field label={text(language, 'Objectif min.', 'Minimum goal')}>{choice('target_min', m.targetMin, text(language, 'Aucun', 'None'))}</Field>
         <Field label={text(language, 'Objectif max.', 'Maximum goal')}>{choice('target_max', m.targetMax, text(language, 'Aucun', 'None'))}</Field>
         <Field label={text(language, 'Par défaut', 'Default')} wide>{choice('default_value', m.defaultValue, text(language, 'Aucune', 'None'))}</Field>
-        <Field label={text(language, 'Aide', 'Help')} wide><input name="hint" defaultValue={m.hint} maxLength={200} placeholder="ex. 1 = mauvais, 13 = excellent" /></Field>
       </More>
       <MeasureActions m={m} deleteAction="/api/scales/delete" purgeAction="/api/scales/purge" isNew={isNew} />
     </SheetForm>

@@ -254,17 +254,14 @@ export function DayPage() {
     return (
       <div key={m.id} className="px-hero" data-set={value !== '' || undefined}>
         <div className="px-hero-head">
-          <div className="px-hero-heading">
-            <h3>{category && <CatBadge c={category} small />}{m.name}</h3>
-            {m.hint && <p>{m.hint}</p>}
-          </div>
+          <h3>{category && <CatBadge c={category} small />}{m.name}</h3>
           <DefinitionAction
             label={`${text(language, 'Modifier', 'Edit')} ${m.name}`}
             onClick={() => openDefinition('scale', m.id)}
             busy={definitionLoading}
           />
         </div>
-        <Segments name={`scale-${m.id}`} label={m.name} large options={m.scale} value={value} onChange={setValueOf(m)} />
+        <Segments name={`scale-${m.id}`} label={m.name} large options={m.scale} value={value} onChange={setValueOf(m)} direction={m.scaleDirection} />
       </div>
     );
   };

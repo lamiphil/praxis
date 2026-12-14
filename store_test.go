@@ -419,7 +419,7 @@ func measurementByKey(t *testing.T, store *Store, key string) Measurement {
 }
 
 func floatPointer(value float64) *float64 { return &value }
-func int64Pointer(value int64) *int64 { return &value }
+func int64Pointer(value int64) *int64     { return &value }
 
 // linkable sets up a numeric measurement with a default_value so
 // validateHabitDerivation accepts a link to it.
@@ -1133,22 +1133,30 @@ func TestScaleMeasurement(t *testing.T) {
 	store := testStore(t)
 	fib := Measurement{
 		Name: "Productivité", Kind: KindScale,
-		ScaleValues: []float64{1, 2, 3, 5, 8, 13},
-		Hint:        "Échelle Fibonacci",
+		ScaleValues:    []float64{1, 2, 3, 5, 8, 13},
+		ScaleDirection: ScaleLower,
+		Hint:           "Échelle Fibonacci",
 	}
 	if err := store.SaveMeasurement(fib); err != nil {
 		t.Fatalf("save fibonacci: %v", err)
 	}
 	loaded := measurementByKey(t, store, "productivite")
-	if loaded.Kind != KindScale || len(loaded.ScaleValues) != 6 || loaded.Min != 1 || loaded.Max != 13 {
+	if loaded.Kind != KindScale || len(loaded.ScaleValues) != 6 || loaded.Min != 1 || loaded.Max != 13 || loaded.ScaleDirection != ScaleLower || loaded.Hint != "" {
 		t.Fatalf("scale not persisted: %+v", loaded)
+	}
+	if err := store.SaveMeasurement(Measurement{Name: "Humeur", Kind: KindScale, ScaleValues: []float64{1, 2, 3}}); err != nil {
+		t.Fatalf("save neutral scale: %v", err)
+	}
+	if neutral := measurementByKey(t, store, "humeur"); neutral.ScaleDirection != ScaleNeutral {
+		t.Fatalf("new scale direction = %q, want neutral", neutral.ScaleDirection)
 	}
 
 	// Rejects invalid scale definitions.
 	for _, bad := range []Measurement{
-		{Name: "x", Kind: KindScale, ScaleValues: []float64{1}},                   // too few
-		{Name: "x", Kind: KindScale, ScaleValues: []float64{1, 1}},                // not strictly increasing
-		{Name: "x", Kind: KindScale, ScaleValues: []float64{3, 1}},                // out of order
+		{Name: "x", Kind: KindScale, ScaleValues: []float64{1}},                                   // too few
+		{Name: "x", Kind: KindScale, ScaleValues: []float64{1, 1}},                                // not strictly increasing
+		{Name: "x", Kind: KindScale, ScaleValues: []float64{3, 1}},                                // out of order
+		{Name: "x", Kind: KindScale, ScaleValues: []float64{1, 2, 3}, ScaleDirection: "sideways"}, // invalid direction
 		{Name: "x", Kind: KindScale, ScaleValues: []float64{1, 2, 3}, TargetMin: floatPointer(4)}, // target off-list
 	} {
 		if err := store.SaveMeasurement(bad); err == nil {
@@ -1195,6 +1203,32 @@ func TestScaleMeasurement(t *testing.T) {
 	}
 }
 
+func TestScaleDirectionMigration(t *testing.T) {
+	store := testStore(t)
+	if _, err := store.db.Exec("DELETE FROM schema_markers WHERE name = 'scale_direction'"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.db.Exec("UPDATE measurements SET scale_direction = 'neutral', hint = 'legacy' WHERE kind = 'scale'"); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.migrateMeasurements(); err != nil {
+		t.Fatal(err)
+	}
+	note := measurementByKey(t, store, "note-journee")
+	if note.ScaleDirection != ScaleHigher || note.Hint != "" {
+		t.Fatalf("existing scale migration failed: %+v", note)
+	}
+	if _, err := store.db.Exec("UPDATE measurements SET scale_direction = 'lower' WHERE id = ?", note.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.migrateMeasurements(); err != nil {
+		t.Fatal(err)
+	}
+	if got := measurementByKey(t, store, "note-journee").ScaleDirection; got != ScaleLower {
+		t.Fatalf("migration reran: direction = %q", got)
+	}
+}
+
 func TestDayRatingIsOrdinaryScale(t *testing.T) {
 	store := testStore(t)
 
@@ -1202,7 +1236,7 @@ func TestDayRatingIsOrdinaryScale(t *testing.T) {
 	if err != nil {
 		t.Fatalf("missing note-journee seed: %v", err)
 	}
-	if note.Kind != KindScale || len(note.ScaleValues) != 6 || note.Name != "Ta journée" {
+	if note.Kind != KindScale || len(note.ScaleValues) != 6 || note.Name != "Ta journée" || note.ScaleDirection != ScaleHigher || note.Hint != "" {
 		t.Fatalf("unexpected note-journee seed: %+v", note)
 	}
 	list, _ := store.Measurements()
@@ -1305,10 +1339,10 @@ func TestMeasurementsSplitByKind(t *testing.T) {
 
 func TestExpandScaleRange(t *testing.T) {
 	cases := []struct {
-		name         string
+		name           string
 		min, step, max float64
-		want         []float64
-		wantErr      bool
+		want           []float64
+		wantErr        bool
 	}{
 		{"ten integers", 1, 1, 10, []float64{1, 2, 3, 4, 5, 6, 7, 8, 9, 10}, false},
 		{"fractional step", 0, 0.5, 2, []float64{0, 0.5, 1, 1.5, 2}, false},

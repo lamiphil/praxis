@@ -12,8 +12,9 @@ export type Category = {
   habitCount: number; measurementCount: number;
 };
 export type ScaleOption = { value: string; label: string };
+export type ScaleDirection = 'neutral' | 'higher' | 'lower';
 export type Measurement = {
-  id: number; name: string; unit: string; hint: string; isScale: boolean; scale: ScaleOption[];
+  id: number; name: string; unit: string; hint: string; isScale: boolean; scale: ScaleOption[]; scaleDirection: ScaleDirection;
   step: string; min: string; max: string; targetMin: string; targetMax: string; targetLabel: string;
   default: string; value: string; categoryId: number | null; hidden: boolean;
 };

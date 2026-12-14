@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from 'react';
+import { type ScaleDirection } from '../api';
 import { PageState } from '../chrome';
 import { useResource, useTitle } from '../hooks';
 import { Actions, DangerDelete, EyeOff, Field, HIDDEN_HINT, ManagedList, More, Sheet, SheetForm, SwitchField } from '../sheet';
@@ -6,7 +7,7 @@ import { CategoryPicker } from '../categories';
 import { text, useLanguage } from '../i18n';
 
 export type MeasurementView = {
-  id: number; key: string; name: string; unit: string; hint: string; scaleList: string;
+  id: number; key: string; name: string; unit: string; hint: string; scaleList: string; scaleDirection: ScaleDirection;
   step: string; min: string; max: string; targetMin: string; targetMax: string; defaultValue: string;
   archived: boolean; valueCount: number; steps: { value: string; label: string; selected: boolean }[] | null;
   hasCustomMin: boolean; hasCustomMax: boolean; derivedByName: string; categoryId: number | null; hidden: boolean;

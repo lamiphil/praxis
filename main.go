@@ -56,31 +56,32 @@ type dayPage struct {
 
 // measurementView carries preformatted strings so templates need no helpers.
 type measurementView struct {
-	ID           int64         `json:"id"`
-	Key          string        `json:"key"`
-	Name         string        `json:"name"`
-	Unit         string        `json:"unit"`
-	Hint         string        `json:"hint"`
-	Kind         string        `json:"kind"`
-	Scale        []scaleOption `json:"scale"`
-	ScaleList    string        `json:"scaleList"`
-	IsScale      bool          `json:"isScale"`
-	Step         string        `json:"step"`
-	Min          string        `json:"min"`
-	Max          string        `json:"max"`
-	TargetMin    string        `json:"targetMin"`
-	TargetMax    string        `json:"targetMax"`
-	TargetLabel  string        `json:"targetLabel"`
-	DefaultValue string        `json:"defaultValue"`
-	HasDefault   bool          `json:"hasDefault"`
-	Value        string        `json:"value"`
-	State        string        `json:"state"`
-	Integer      bool          `json:"integer"`
-	Archived     bool          `json:"archived"`
-	ValueCount   int           `json:"valueCount"`
-	Steps        []stepOption  `json:"steps"`
-	HasCustomMin bool          `json:"hasCustomMin"`
-	HasCustomMax bool          `json:"hasCustomMax"`
+	ID             int64         `json:"id"`
+	Key            string        `json:"key"`
+	Name           string        `json:"name"`
+	Unit           string        `json:"unit"`
+	Hint           string        `json:"hint"`
+	Kind           string        `json:"kind"`
+	Scale          []scaleOption `json:"scale"`
+	ScaleList      string        `json:"scaleList"`
+	ScaleDirection string        `json:"scaleDirection"`
+	IsScale        bool          `json:"isScale"`
+	Step           string        `json:"step"`
+	Min            string        `json:"min"`
+	Max            string        `json:"max"`
+	TargetMin      string        `json:"targetMin"`
+	TargetMax      string        `json:"targetMax"`
+	TargetLabel    string        `json:"targetLabel"`
+	DefaultValue   string        `json:"defaultValue"`
+	HasDefault     bool          `json:"hasDefault"`
+	Value          string        `json:"value"`
+	State          string        `json:"state"`
+	Integer        bool          `json:"integer"`
+	Archived       bool          `json:"archived"`
+	ValueCount     int           `json:"valueCount"`
+	Steps          []stepOption  `json:"steps"`
+	HasCustomMin   bool          `json:"hasCustomMin"`
+	HasCustomMax   bool          `json:"hasCustomMax"`
 	// DerivedByName names the first habit that derives from this measurement.
 	// The settings pages show it when the archived item cannot be purged yet,
 	// so Philippe knows what to unlink first. Empty when nothing links here.
@@ -915,12 +916,12 @@ func (a *App) saveScaleAction(r *http.Request) error {
 		return errors.New("identifiant invalide")
 	}
 	m := Measurement{
-		ID:       id,
-		Name:     r.FormValue("name"),
-		Hint:     r.FormValue("hint"),
-		Kind:     KindScale,
-		Archived: r.FormValue("archived") == "on",
-		Hidden:   r.FormValue("hidden") == "1",
+		ID:             id,
+		Name:           r.FormValue("name"),
+		Kind:           KindScale,
+		ScaleDirection: r.FormValue("scale_direction"),
+		Archived:       r.FormValue("archived") == "on",
+		Hidden:         r.FormValue("hidden") == "1",
 	}
 	if m.CategoryID, err = parseCategoryID(r); err != nil {
 		return err
@@ -1304,6 +1305,10 @@ func newMeasurementView(m Measurement, value *float64) measurementView {
 	if kind == "" {
 		kind = KindNumeric
 	}
+	direction := m.ScaleDirection
+	if direction == "" {
+		direction = ScaleNeutral
+	}
 	hasCustomMin := kind == KindNumeric && m.Min != defaultNumericMin
 	hasCustomMax := kind == KindNumeric && m.Max != defaultNumericMax
 	min := ""
@@ -1316,7 +1321,7 @@ func newMeasurementView(m Measurement, value *float64) measurementView {
 	}
 	view := measurementView{
 		ID: m.ID, Key: m.Key, Name: m.Name, Unit: m.Unit, Hint: m.Hint,
-		Kind: kind, IsScale: kind == KindScale, ScaleList: formatScaleList(m.ScaleValues),
+		Kind: kind, IsScale: kind == KindScale, ScaleList: formatScaleList(m.ScaleValues), ScaleDirection: direction,
 		Step: formatNumber(m.Step), Min: min, Max: max,
 		TargetMin: formatOptionalNumber(m.TargetMin), TargetMax: formatOptionalNumber(m.TargetMax),
 		DefaultValue: formatOptionalNumber(m.DefaultValue), HasDefault: m.DefaultValue != nil,

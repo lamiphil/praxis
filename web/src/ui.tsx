@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
+import { type ScaleDirection } from './api';
 import { display } from './measure';
 import { text, useLanguage } from './i18n';
 
@@ -7,13 +8,22 @@ export const EASE_OUT = [0.23, 1, 0.32, 1] as const;
 
 type Option = { value: string; label: string };
 
-export function Segments({ name, label, options, value, onChange, large, none = true }: { name: string; label: string; options: Option[]; value: string; onChange: (v: string) => void; large?: boolean; none?: boolean }) {
+export function Segments({ name, label, options, value, onChange, large, none = true, direction = 'neutral' }: { name: string; label: string; options: Option[]; value: string; onChange: (v: string) => void; large?: boolean; none?: boolean; direction?: ScaleDirection }) {
   const { language } = useLanguage();
   const all = useMemo(() => (none ? [{ value: '', label: '–' }, ...options] : options), [options, none]);
+  const meaning = direction === 'higher'
+    ? text(language, 'Les valeurs élevées sont meilleures', 'Higher values are better')
+    : direction === 'lower'
+      ? text(language, 'Les valeurs basses sont meilleures', 'Lower values are better')
+      : text(language, 'Échelle neutre', 'Neutral scale');
   return (
-    <div className={`px-segments${large ? ' px-rating' : ''}`} role="radiogroup" aria-label={label}>
-      {all.map((o) => (
-        <label key={o.value}>
+    <div className={`px-segments${large ? ' px-rating' : ''}`} role="radiogroup" aria-label={`${label}. ${meaning}`} data-direction={direction}>
+      {all.map((o, index) => {
+        const optionIndex = index - (none ? 1 : 0);
+        const rawTone = o.value === '' || options.length < 2 ? undefined : Math.round((optionIndex / (options.length - 1)) * 10);
+        const tone = rawTone === undefined ? undefined : direction === 'lower' ? 10 - rawTone : rawTone;
+        return (
+        <label key={o.value} data-tone={direction === 'neutral' ? undefined : tone}>
           <input type="radio" name={name} value={o.value} checked={value === o.value} onChange={() => onChange(o.value)} />
           {value === o.value && (
             <motion.span layoutId={`seg-${name}`} className="px-seg-pill" data-none={o.value === '' || undefined} transition={{ type: 'spring', duration: 0.3, bounce: 0.1 }} />
@@ -22,7 +32,8 @@ export function Segments({ name, label, options, value, onChange, large, none = 
             {o.value === '' ? <><span aria-hidden="true">–</span><span className="visually-hidden">{text(language, 'Sans valeur', 'No value')}</span></> : o.label}
           </span>
         </label>
-      ))}
+        );
+      })}
     </div>
   );
 }
