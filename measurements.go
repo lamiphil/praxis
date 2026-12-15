@@ -669,6 +669,11 @@ func (s *Store) DeleteMeasurement(id int64) error {
 	if count > 0 {
 		return errors.New("cette mesure a des valeurs: archive-la plutôt")
 	}
+	if name, err := objectiveUser(tx, "measurement_id", id); err != nil {
+		return err
+	} else if name != "" {
+		return fmt.Errorf("l’objectif «\u00a0%s\u00a0» suit cette mesure\u00a0: change sa source avant de supprimer", name)
+	}
 	result, err := tx.Exec("DELETE FROM measurements WHERE id = ?", id)
 	if err != nil {
 		return err
@@ -709,6 +714,11 @@ func (s *Store) PurgeMeasurement(id int64) error {
 	}
 	if linkedName.Valid {
 		return fmt.Errorf("l’habitude «\u00a0%s\u00a0» la coche\u00a0: délie-la avant de supprimer", linkedName.String)
+	}
+	if name, err := objectiveUser(tx, "measurement_id", id); err != nil {
+		return err
+	} else if name != "" {
+		return fmt.Errorf("l’objectif «\u00a0%s\u00a0» suit cette mesure\u00a0: change sa source avant de supprimer", name)
 	}
 	if _, err := tx.Exec("DELETE FROM measurement_values WHERE measurement_id = ?", id); err != nil {
 		return err

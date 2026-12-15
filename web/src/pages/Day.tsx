@@ -297,7 +297,6 @@ export function DayPage() {
               <div className="px-section-head">
                 <h2 id="px-habits">{text(language, 'Habitudes', 'Habits')}</h2>
                 <div className="px-section-actions">
-                  {daily.length > 0 && <p className="px-count">{doneCount} {text(language, 'sur', 'of')} {daily.length}</p>}
                   <DefinitionAction
                     add
                     label={text(language, 'Ajouter une habitude', 'Add habit')}
@@ -306,16 +305,18 @@ export function DayPage() {
                   />
                 </div>
               </div>
-              {daily.length > 0 && (
-                <div className="px-progress" aria-hidden="true">
-                  <motion.span
-                    className="px-progress-fill"
-                    initial={false}
-                    animate={{ scaleX: doneCount / daily.length }}
-                    transition={{ type: 'spring', duration: 0.4, bounce: 0 }}
-                  />
-                </div>
-              )}
+              {daily.length > 0 && (() => {
+                const pct = Math.round((doneCount / daily.length) * 100);
+                return (
+                  <div className="ds-card px-score">
+                    <span className="ds-score">{pct}<small>%</small></span>
+                    <span className="ds-row-main">
+                      <span className="ds-row-title">{doneCount} {text(language, 'sur', 'of')} {daily.length} {text(language, 'objectifs du jour', 'daily goals')}</span>
+                      <span className="ds-track" data-p={Math.round(pct / 5) * 5} aria-hidden="true"><b /></span>
+                    </span>
+                  </div>
+                );
+              })()}
               {goals.length === 0 && <div className="px-list"><p className="px-empty">{text(language, 'Aucune habitude active pour cette date.', 'No active habit for this date.')}</p></div>}
               <Groups name="habits" groups={goalGroups} count={(items) => {
                 const d = items.filter((h) => h.period === 'day');

@@ -271,7 +271,13 @@ CREATE TABLE IF NOT EXISTS push_deliveries (
 			}
 		}
 	}
-	return s.migrateMeasurements()
+	if err := s.migrateMeasurements(); err != nil {
+		return err
+	}
+	if _, err := s.db.Exec(objectiveSchema); err != nil {
+		return fmt.Errorf("migrate objectives: %w", err)
+	}
+	return nil
 }
 
 func (s *Store) seed(path, today string) error {
@@ -782,6 +788,11 @@ func (s *Store) DeleteHabit(id int64) error {
 	}
 	if !activeUntil.Valid || activeUntil.String == "" {
 		return errors.New("archive l’habitude avant de la supprimer")
+	}
+	if name, err := objectiveUser(tx, "habit_id", id); err != nil {
+		return err
+	} else if name != "" {
+		return fmt.Errorf("l’objectif «\u00a0%s\u00a0» compte cette habitude\u00a0: change sa source avant de supprimer", name)
 	}
 	if _, err := tx.Exec("DELETE FROM habit_values WHERE habit_id = ?", id); err != nil {
 		return err

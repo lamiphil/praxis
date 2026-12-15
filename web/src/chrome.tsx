@@ -13,6 +13,7 @@ type Tab = { key: string; label: string; href: string; icon: ReactNode };
 const TABS: Omit<Tab, 'label'>[] = [
   { key: 'day', href: '/day', icon: <><rect x="3" y="3" width="18" height="18" rx="4" /><path d="m8.5 12 2.5 2.5 4.5-5" /></> },
   { key: 'calendar', href: '/calendar', icon: <><path d="M8 2v4M16 2v4" /><rect x="3" y="4" width="18" height="18" rx="3" /><path d="M3 10h18" /></> },
+  { key: 'objectives', href: '/objectives', icon: <><circle cx="12" cy="12" r="9" /><circle cx="12" cy="12" r="5" /><circle cx="12" cy="12" r="1.2" /></> },
   { key: 'trends', href: '/trends', icon: <><path d="m22 7-8.5 8.5-5-5L2 17" /><path d="M16 7h6v6" /></> },
   { key: 'settings', href: '/settings', icon: <path d="M21 4h-7M10 4H3M21 12h-9M8 12H3M21 20h-5M12 20H3M14 2v4M8 10v4M16 18v4" /> },
 ];
@@ -22,7 +23,7 @@ const TABS: Omit<Tab, 'label'>[] = [
 export function TabBar({ current, exact }: { current: string; exact: boolean }) {
   const { language } = useLanguage();
   const labels: Record<string, string> = {
-    day: text(language, 'Journée', 'Day'), calendar: text(language, 'Calendrier', 'Calendar'),
+    day: text(language, 'Journée', 'Day'), calendar: text(language, 'Calendrier', 'Calendar'), objectives: text(language, 'Objectifs', 'Objectives'),
     trends: text(language, 'Tendances', 'Trends'), settings: text(language, 'Réglages', 'Settings'),
   };
   return (

@@ -5,6 +5,7 @@ import { MotionConfig } from 'motion/react';
 import { App } from './App';
 import { LanguageProvider } from './i18n';
 import './app.css';
+import './system.css';
 
 // Strict CSP (style-src 'self'): Base UI must not inject <style> tags.
 createRoot(document.getElementById('root')!).render(

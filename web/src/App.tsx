@@ -5,6 +5,7 @@ import { CategoriesPage } from './pages/Categories';
 import { DayPage } from './pages/Day';
 import { HabitsPage } from './pages/Habits';
 import { MeasurementsPage } from './pages/Measurements';
+import { ObjectivesPage } from './pages/Objectives';
 import { ScalesPage } from './pages/Scales';
 import { SettingsPage } from './pages/Settings';
 import { TrendsPage } from './pages/Trends';
@@ -16,6 +17,7 @@ type Route = { tab: string; exact: boolean; Page: () => ReactNode };
 const ROUTES: Record<string, Route> = {
   '/day': { tab: 'day', exact: true, Page: DayPage },
   '/calendar': { tab: 'calendar', exact: true, Page: CalendarPage },
+  '/objectives': { tab: 'objectives', exact: true, Page: ObjectivesPage },
   '/trends': { tab: 'trends', exact: true, Page: TrendsPage },
   '/settings': { tab: 'settings', exact: true, Page: SettingsPage },
   '/habits': { tab: 'settings', exact: false, Page: HabitsPage },

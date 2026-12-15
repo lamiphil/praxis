@@ -2,7 +2,7 @@ import { Chart, formatNumber, type Series } from '../chart';
 import { Chevron, Link, PageState } from '../chrome';
 import { useQuery, useResource, useTitle } from '../hooks';
 import { navigate, useLocation } from '../router';
-import { CatBadge, useCategories } from '../categories';
+import { useCategories } from '../categories';
 import type { Category } from '../api';
 import { text, useLanguage } from '../i18n';
 
@@ -34,35 +34,41 @@ export function TrendsPage() {
   const empty = data.summaries.length === 0 && data.goals.length === 0 && data.follows.length === 0;
 
   const card = (s: Summary, series: Series, label: string, goal: string) => (
-    <section key={s.key} className={`trend-card${s.archived ? ' is-archived' : ''}`} aria-labelledby={`chart-${s.key}-title`}>
-      <div className="trend-head">
-        <h2 id={`chart-${s.key}-title`}>{s.name}</h2>
-        <strong className="trend-avg" title={text(language, 'Moyenne', 'Average')}>{s.average}</strong>
+    <section key={s.key} className={`ds-card tr-card${s.archived ? ' is-archived' : ''}`} aria-labelledby={`chart-${s.key}-title`}>
+      <div className="tr-card-head">
+        <span className="ds-row-main">
+          <h2 id={`chart-${s.key}-title`} className="ds-row-title">{s.name}</h2>
+          <span className="ds-meta">
+            {s.days} {text(language, 'j sur', 'days of')} {data.range}{goal && ` · ${goal}`}{s.archived && ` · ${text(language, 'archivée', 'archived')}`}
+          </span>
+        </span>
+        <strong className="tr-avg" title={text(language, 'Moyenne', 'Average')}>{s.average}</strong>
       </div>
-      <p className="trend-sub">
-        {s.days} {text(language, 'j sur', 'days of')} {data.range}{goal && ` · ${goal}`}{s.archived && ` · ${text(language, 'archivée', 'archived')}`}
-      </p>
       <Chart series={series} dates={dates} label={label} language={language} />
     </section>
   );
 
   return (
     <main id="main" className="set-page trends-page">
-      <div className="set-head">
-        <h1>{text(language, 'Tendances', 'Trends')}</h1>
-        <nav className="px-segments trend-range" aria-label={text(language, 'Plage de temps', 'Time range')}>
+      <header className="ds-head">
+        <div>
+          <p className="ds-eyebrow">{data.range} {text(language, 'derniers jours', 'last days')}</p>
+          <h1 className="ds-title">{text(language, 'Tendances', 'Trends')}</h1>
+        </div>
+        <nav className="ds-seg is-compact" aria-label={text(language, 'Plage de temps', 'Time range')}>
           {data.ranges.map((r) => (
-            <Link key={r.days} href={href(r.days, data.showArchived)} aria-current={r.current ? 'page' : undefined}>{r.days} j</Link>
+            <Link key={r.days} href={href(r.days, data.showArchived)} aria-current={r.current ? 'page' : undefined}>{r.days} {text(language, 'j', 'd')}</Link>
           ))}
         </nav>
-      </div>
+      </header>
 
       {empty ? (
-        <p className="set-empty">{text(language, 'Rien à afficher pour cette période.', 'Nothing to show for this period.')}</p>
+        <div className="ds-empty"><p>{text(language, 'Rien à afficher pour cette période.', 'Nothing to show for this period.')}</p></div>
       ) : (
         <>
           <GoalList goals={data.goals} follows={data.follows} range={data.range} categories={categories.data?.categories ?? []} language={language} />
-          <div className="trend-grid">
+          {data.summaries.length > 0 && <div className="ds-section"><h2>{text(language, 'Mesures et ressenti', 'Measurements and feelings')}</h2></div>}
+          <div className="tr-grid">
           {data.summaries.map((s) => {
             const series = byKey.get(s.key);
             return series ? card(s, series, `${s.name} des ${data.range} derniers jours`, s.targetLabel) : null;
@@ -95,53 +101,51 @@ export function TrendsPage() {
           </details>
         </>
       )}
-      <button type="button" className="set-link archived-toggle" aria-pressed={data.showArchived} onClick={() => navigate(href(data.range, !data.showArchived))}>
+      <button type="button" className="ds-btn ds-btn-ghost tr-archived archived-toggle" aria-pressed={data.showArchived} onClick={() => navigate(href(data.range, !data.showArchived))}>
         {data.showArchived ? text(language, 'Masquer les archivées', 'Hide archived') : text(language, 'Afficher les archivées', 'Show archived')}
       </button>
     </main>
   );
 }
 
-const UNIT: Record<Goal['period'], [string, string]> = { day: ['jour', 'jours'], week: ['semaine', 'semaines'], month: ['mois', 'mois'] };
-const PERIOD_NOW: Record<Goal['period'], string> = { day: '', week: 'cette sem.', month: 'ce mois' };
+const UNIT: Record<Goal['period'], [string, string, string, string]> = {
+  day: ['jour', 'jours', 'day', 'days'], week: ['sem.', 'sem.', 'week', 'weeks'], month: ['mois', 'mois', 'month', 'months'],
+};
+const PERIOD_NOW: Record<Goal['period'], [string, string]> = { day: ['', ''], week: ['cette sem.', 'this week'], month: ['ce mois', 'this month'] };
 
-function streakText(g: Goal) {
-  const [one, many] = UNIT[g.period];
-  return `${g.streak} ${g.streak > 1 ? many : one}`;
+function streakText(g: Goal, language: 'fr' | 'en') {
+  const [fo, fm, eo, em] = UNIT[g.period];
+  return `${g.streak} ${text(language, g.streak > 1 ? fm : fo, g.streak > 1 ? em : eo)}`;
 }
 
 // Per-goal success over the range, judged in each goal's own period, and
 // the current streak in that unit. Suivis only show how often they happened.
 function GoalList({ goals, follows, range, categories, language }: { goals: Goal[]; follows: Follow[]; range: number; categories: Category[]; language: 'fr' | 'en' }) {
-  const badge = (id: number | null) => {
-    const c = categories.find((x) => x.id === id);
-    return c ? <CatBadge c={c} small /> : null;
-  };
+  const color = (id: number | null) => categories.find((x) => x.id === id)?.color;
   if (goals.length === 0 && follows.length === 0) return null;
   return (
-    <div className="goal-lists">
+    <div className="tr-goals">
       {goals.length > 0 && (
-        <section className="goal-card" aria-labelledby="goals-title">
-          <div className="trend-head">
-            <h2 id="goals-title">{text(language, 'Objectifs', 'Goals')}</h2>
-            <span className="trend-sub">{range} {text(language, 'j · série', 'days · streak')}</span>
-          </div>
-          <ul className="goal-rows">
+        <section aria-labelledby="goals-title">
+          <div className="ds-section"><h2 id="goals-title">{text(language, 'Habitudes', 'Habits')}</h2><span className="ds-count">{range} {text(language, 'j', 'days')}</span></div>
+          <ul className="ds-card tr-list">
             {goals.map((g) => (
-              <li key={g.id} className="goal-row">
-                <span className="goal-name">
-                  {badge(g.categoryId)}
-                  <span>{g.name}</span>
-                  {g.period !== 'day' && <span className="goal-freq">{g.target}×/{g.period === 'week' ? text(language, 'sem.', 'wk') : text(language, 'mois', 'mo')}</span>}
+              <li key={g.id} className="tr-goal" data-color={color(g.categoryId)}>
+                <span className="ds-row">
+                  <span className="ds-dot" />
+                  <span className="ds-row-main">
+                    <span className="ds-row-title">{g.name}</span>
+                    {g.period !== 'day' && <span className="ds-meta">{g.target}×/{g.period === 'week' ? text(language, 'sem.', 'wk') : text(language, 'mois', 'mo')}</span>}
+                  </span>
+                  <span className="tr-rate">
+                    {g.rate < 0 ? '—' : <>{g.rate}<small>%</small></>}
+                    <span className="visually-hidden">{g.rate < 0 ? text(language, ' pas encore jugé', ' not yet assessed') : ` (${g.reached} ${text(language, 'sur', 'of')} ${g.judged})`}</span>
+                  </span>
                 </span>
-                <span className="goal-bar" aria-hidden="true"><span data-rate={g.rate < 0 ? undefined : Math.round(g.rate / 10)} /></span>
-                <span className="goal-rate">
-                  {g.rate < 0 ? '—' : `${g.rate} %`}
-                  <span className="visually-hidden">{g.rate < 0 ? text(language, ' pas encore jugé', ' not yet assessed') : ` (${g.reached} ${text(language, 'sur', 'of')} ${g.judged})`}</span>
-                </span>
-                <span className="goal-streak" data-zero={g.streak === 0 || undefined}>
-                  {streakText(g)}
-                  {g.period !== 'day' && <span className="goal-now">{g.current}/{g.target} {PERIOD_NOW[g.period]}</span>}
+                <span className="ds-track tr-track" data-p={g.rate < 0 ? undefined : Math.round(g.rate / 5) * 5} aria-hidden="true"><b /></span>
+                <span className="ds-foot">
+                  <span>{g.streak > 0 ? `${text(language, 'série', 'streak')} ${streakText(g, language)}` : text(language, 'pas de série', 'no streak')}</span>
+                  {g.period !== 'day' && <span className="ds-num">{g.current}/{g.target} {text(language, ...PERIOD_NOW[g.period])}</span>}
                 </span>
               </li>
             ))}
@@ -149,17 +153,14 @@ function GoalList({ goals, follows, range, categories, language }: { goals: Goal
         </section>
       )}
       {follows.length > 0 && (
-        <section className="goal-card is-follows" aria-labelledby="follows-title">
-          <div className="trend-head">
-            <h2 id="follows-title">{text(language, 'Suivis', 'Tracking')}</h2>
-            <span className="trend-sub">{text(language, 'hors score', 'not scored')}</span>
-          </div>
-          <ul className="goal-rows">
+        <section aria-labelledby="follows-title">
+          <div className="ds-section"><h2 id="follows-title">{text(language, 'Suivis', 'Tracking')}</h2><span className="ds-count">{text(language, 'hors score', 'not scored')}</span></div>
+          <ul className="ds-card tr-list">
             {follows.map((f) => (
-              <li key={f.id} className="goal-row">
-                <span className="goal-name">{badge(f.categoryId)}<span>{f.name}</span></span>
-                <span className="goal-rate is-plain">{f.done} {text(language, 'j', 'days')}<span className="visually-hidden"> {text(language, 'sur', 'of')} {f.saved} {text(language, 'jours enregistrés', 'saved days')}</span></span>
-                <span className="goal-streak is-plain">{text(language, 'sur', 'of')} {f.saved}</span>
+              <li key={f.id} className="ds-row" data-color={color(f.categoryId)}>
+                <span className="ds-dot" />
+                <span className="ds-row-main ds-row-title">{f.name}</span>
+                <span className="ds-meta ds-num">{f.done} {text(language, 'j sur', 'of')} {f.saved}<span className="visually-hidden"> {text(language, 'jours enregistrés', 'saved days')}</span></span>
               </li>
             ))}
           </ul>

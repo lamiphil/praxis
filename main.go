@@ -325,7 +325,7 @@ func (a *App) routes() (*http.ServeMux, error) {
 	mux.HandleFunc("POST /login", a.login)
 	mux.HandleFunc("POST /logout", a.auth(a.logout))
 	mux.HandleFunc("GET /{$}", a.auth(a.home))
-	for _, page := range []string{"/day", "/calendar", "/trends", "/settings", "/habits", "/measurements", "/scales", "/categories"} {
+	for _, page := range []string{"/day", "/calendar", "/trends", "/settings", "/habits", "/measurements", "/scales", "/categories", "/objectives"} {
 		mux.HandleFunc("GET "+page, a.auth(a.spaShell))
 	}
 	mux.HandleFunc("GET /app/", appRedirect)
@@ -344,6 +344,12 @@ func (a *App) routes() (*http.ServeMux, error) {
 	mux.HandleFunc("POST /api/categories", a.apiAuth(a.apiSaveCategory))
 	mux.HandleFunc("POST /api/categories/delete", a.apiAuth(apiForm(a.deleteCategoryAction)))
 	mux.HandleFunc("POST /api/categories/reorder", a.apiAuth(apiForm(a.reorderCategoriesAction)))
+	mux.HandleFunc("GET /api/objectives", a.apiAuth(a.apiObjectives))
+	mux.HandleFunc("POST /api/objectives", a.apiAuth(apiForm(a.saveObjectiveAction)))
+	mux.HandleFunc("POST /api/objectives/archive", a.apiAuth(apiForm(a.archiveObjectiveAction)))
+	mux.HandleFunc("POST /api/objectives/delete", a.apiAuth(apiForm(a.deleteObjectiveAction)))
+	mux.HandleFunc("POST /api/objectives/milestone", a.apiAuth(apiForm(a.milestoneAction)))
+	mux.HandleFunc("POST /api/objectives/reflection", a.apiAuth(apiForm(a.reflectionAction)))
 	mux.HandleFunc("GET /api/measurements", a.apiAuth(a.apiMeasurements))
 	mux.HandleFunc("POST /api/measurements", a.apiAuth(apiForm(a.saveMeasurementAction)))
 	mux.HandleFunc("POST /api/measurements/delete", a.apiAuth(apiForm(a.deleteMeasurementAction)))

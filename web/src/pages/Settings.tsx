@@ -12,14 +12,14 @@ export function SettingsPage() {
   if (!data) return <PageState error={error} />;
   return (
     <main id="main" className="set-page">
-      <div className="set-head"><h1>{text(language, 'Réglages', 'Settings')}</h1></div>
+      <header className="ds-head set-page-head"><h1 className="ds-title">{text(language, 'Réglages', 'Settings')}</h1></header>
 
       <h2 className="set-group">{text(language, 'Suivi', 'Tracking')}</h2>
       <nav className="px-list" aria-label={text(language, 'Suivi', 'Tracking')}>
-        <Link className="set-row" href="/habits"><span className="set-row-name">{text(language, 'Habitudes', 'Habits')}</span><span className="set-row-meta">{text(language, 'À cocher', 'Check off')}</span><Chevron /></Link>
-        <Link className="set-row" href="/measurements"><span className="set-row-name">{text(language, 'Mesures', 'Measurements')}</span><span className="set-row-meta">{text(language, 'Avec − et +', 'With − and +')}</span><Chevron /></Link>
-        <Link className="set-row" href="/scales"><span className="set-row-name">{text(language, 'Échelles', 'Scales')}</span><span className="set-row-meta">{text(language, 'Une note', 'A rating')}</span><Chevron /></Link>
-        <Link className="set-row" href="/categories"><span className="set-row-name">{text(language, 'Catégories', 'Categories')}</span><span className="set-row-meta">{text(language, 'Pour regrouper', 'For grouping')}</span><Chevron /></Link>
+        <Link className="set-row" href="/habits"><Tile d="M4 5h16v14H4zM8.5 12l2.5 2.5 4.5-5" /><span className="set-row-name">{text(language, 'Habitudes', 'Habits')}</span><span className="set-row-meta">{text(language, 'À cocher', 'Check off')}</span><Chevron /></Link>
+        <Link className="set-row" href="/measurements"><Tile tone="blue" d="M5 12h5M15 12h4M17 10v4M3 5h18v14H3z" /><span className="set-row-name">{text(language, 'Mesures', 'Measurements')}</span><span className="set-row-meta">{text(language, 'Avec − et +', 'With − and +')}</span><Chevron /></Link>
+        <Link className="set-row" href="/scales"><Tile tone="warm" d="M5 20V12M10 20V8M15 20V4M20 20v-6" /><span className="set-row-name">{text(language, 'Échelles', 'Scales')}</span><span className="set-row-meta">{text(language, 'Une note', 'A rating')}</span><Chevron /></Link>
+        <Link className="set-row" href="/categories"><Tile tone="violet" d="M3 12V4h8l10 10-8 8L3 12ZM7.5 8.5h.01" /><span className="set-row-name">{text(language, 'Catégories', 'Categories')}</span><span className="set-row-meta">{text(language, 'Pour regrouper', 'For grouping')}</span><Chevron /></Link>
       </nav>
 
       <h2 className="set-group">{text(language, 'Langue', 'Language')}</h2>
@@ -35,19 +35,21 @@ export function SettingsPage() {
 
       <h2 className="set-group">{text(language, 'Données', 'Data')}</h2>
       <div className="px-list">
-        <a className="set-row" href="/export.csv" download><span className="set-row-name">{text(language, 'Exporter les habitudes', 'Export habits')}</span><span className="set-row-meta">CSV</span><Download /></a>
-        <a className="set-row" href="/measurements.csv" download><span className="set-row-name">{text(language, 'Exporter les mesures', 'Export measurements')}</span><Download /></a>
+        <a className="set-row" href="/export.csv" download><Tile tone="neutral" d="M12 15V3M7 10l5 5 5-5M5 21h14" /><span className="set-row-name">{text(language, 'Exporter les habitudes', 'Export habits')}</span><span className="set-row-meta">CSV</span></a>
+        <a className="set-row" href="/measurements.csv" download><Tile tone="neutral" d="M12 15V3M7 10l5 5 5-5M5 21h14" /><span className="set-row-name">{text(language, 'Exporter les mesures', 'Export measurements')}</span><span className="set-row-meta">CSV</span></a>
       </div>
 
       <form method="post" action="/logout" className="px-list set-logout">
         <button className="set-row" type="submit"><span className="set-row-name">{text(language, 'Se déconnecter', 'Sign out')}</span></button>
       </form>
-      <footer className="settings-version">Praxis v0.16.0</footer>
+      <footer className="settings-version">Praxis v0.17.0</footer>
     </main>
   );
 }
 
-const Download = () => <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3M7 10l5 5 5-5M5 21h14" /></svg>;
+function Tile({ d, tone }: { d: string; tone?: 'blue' | 'warm' | 'violet' | 'neutral' }) {
+  return <span className="ds-tile is-sm set-tile" data-tone={tone} aria-hidden="true"><svg viewBox="0 0 24 24"><path d={d} /></svg></span>;
+}
 
 function vapidBytes(value: string) {
   const padding = '='.repeat((4 - (value.length % 4)) % 4);
@@ -121,6 +123,7 @@ function Reminder({ available, vapidKey }: { available: boolean; vapidKey: strin
   const on = subscription !== null;
   return (
     <div className="set-row set-switch-row">
+      <Tile tone="blue" d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.94 1.94 0 0 0 3.4 0" />
       <span className="set-row-text">
         <span className="set-row-name" id="reminder-label">{text(language, 'Rappel à 20 h', '8 PM reminder')}</span>
         <span className="set-row-sub" aria-live="polite">
