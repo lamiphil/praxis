@@ -16,24 +16,36 @@ export function Segments({ name, label, options, value, onChange, large, none = 
     : direction === 'lower'
       ? text(language, 'Les valeurs basses sont meilleures', 'Lower values are better')
       : text(language, 'Échelle neutre', 'Neutral scale');
+  const reduce = useReducedMotion();
+  const selected = all.findIndex((o) => o.value === value);
+  const toneOf = (index: number) => {
+    const optionIndex = index - (none ? 1 : 0);
+    if (direction === 'neutral' || all[index]?.value === '' || options.length < 2) return undefined;
+    const raw = Math.round((optionIndex / (options.length - 1)) * 10);
+    return direction === 'lower' ? 10 - raw : raw;
+  };
   return (
     <div className={`px-segments${large ? ' px-rating' : ''}`} role="radiogroup" aria-label={`${label}. ${meaning}`} data-direction={direction}>
-      {all.map((o, index) => {
-        const optionIndex = index - (none ? 1 : 0);
-        const rawTone = o.value === '' || options.length < 2 ? undefined : Math.round((optionIndex / (options.length - 1)) * 10);
-        const tone = rawTone === undefined ? undefined : direction === 'lower' ? 10 - rawTone : rawTone;
-        return (
-        <label key={o.value} data-tone={direction === 'neutral' ? undefined : tone}>
+      {/* One persistent pill glides between cells, so its tint can cross-fade. */}
+      {selected >= 0 && (
+        <motion.span
+          layout="position"
+          aria-hidden="true"
+          className="px-seg-pill"
+          data-col={selected + 1}
+          data-none={all[selected].value === '' || undefined}
+          data-tone={toneOf(selected)}
+          transition={reduce ? { duration: 0 } : { type: 'spring', duration: 0.32, bounce: 0.08 }}
+        />
+      )}
+      {all.map((o) => (
+        <label key={o.value}>
           <input type="radio" name={name} value={o.value} checked={value === o.value} onChange={() => onChange(o.value)} />
-          {value === o.value && (
-            <motion.span layoutId={`seg-${name}`} className="px-seg-pill" data-none={o.value === '' || undefined} transition={{ type: 'spring', duration: 0.3, bounce: 0.1 }} />
-          )}
           <span className="px-seg-label">
             {o.value === '' ? <><span aria-hidden="true">–</span><span className="visually-hidden">{text(language, 'Sans valeur', 'No value')}</span></> : o.label}
           </span>
         </label>
-        );
-      })}
+      ))}
     </div>
   );
 }
